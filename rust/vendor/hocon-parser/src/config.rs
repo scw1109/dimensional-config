@@ -1,5 +1,6 @@
 // Modified from hocon-parser 1.14.4: added unresolved-preserving
-// Config::without_segments and Config::copy_segments_to. See FORK.md.
+// Config::without_segments and Config::copy_segments_to, including replacement
+// of non-object destination ancestors. See FORK.md.
 use crate::error::{ConfigError, NotResolvedError};
 use crate::numeric_array::numeric_object_to_array;
 use crate::units::{read_bytes, read_duration, read_period, UnitError};
@@ -73,7 +74,7 @@ impl Config {
     ///
     /// The value and its prior assignment history are retained, including
     /// substitutions, concatenations and arrays. Intermediate target objects
-    /// are created as necessary; a non-object intermediate is an error.
+    /// are created as necessary, replacing non-object intermediates.
     pub fn copy_segments_to(
         &self,
         source: &[String],
@@ -126,6 +127,9 @@ impl Config {
                     .fields
                     .entry(first.clone())
                     .or_insert_with(|| ResolverValue::Obj(ResObj::new()));
+                if !matches!(child, ResolverValue::Obj(_)) {
+                    *child = ResolverValue::Obj(ResObj::new());
+                }
                 if let ResolverValue::Obj(child) = child {
                     insert(child, rest, value, prior, reset)
                 } else {
