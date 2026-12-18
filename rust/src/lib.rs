@@ -177,11 +177,16 @@ fn collect_leaves(
             collect_leaves(child, path, dimensions, items)?;
             path.pop();
         }
-    } else {
+    } else if !value.is_null() {
         let segment = path
             .iter()
             .find(|s| s.contains("dimension:"))
             .expect("dimension ancestor");
+        if segment.contains('"') {
+            return Err(LoadError::InvalidDimensions(
+                "dimension path contains an escaped quote".into(),
+            ));
+        }
         let item = DimensionItem::parse(&format!("{segment}\""), dimensions)?;
         items.push(DimensionLeaf {
             item,

@@ -32,7 +32,7 @@ fn simple_fixture_loads_and_strips_ranked_leaves() {
     assert!(config.base.get_bool("debug").unwrap());
     assert_eq!(config.base.get_string("key-k1").unwrap(), "default");
     assert!(!config.base.has("dimensions"));
-    assert!(!config.base.has(r#""dimension:cluster=east""#));
+    assert_eq!(config.base.keys(), ["debug", "production", "key-k1"]);
 }
 
 #[test]
@@ -56,6 +56,8 @@ fn quoted_nested_segments_and_empty_objects() {
     "#,
     )
     .unwrap();
+    assert_eq!(config.dimensions.dimension_keys, ["env"]);
+    assert_eq!(config.dimensions.available_dimensions["env"], ["dev"]);
     assert_eq!(config.items.len(), 1);
     assert_eq!(
         config.items[0].path,
@@ -66,6 +68,88 @@ fn quoted_nested_segments_and_empty_objects() {
         .base
         .has(r#""literal.parent"."dimension:env=unknown""#));
     assert!(!config.base.has(r#""literal.parent"."dimension:env=dev""#));
+}
+
+#[test]
+fn rank_sort_is_not_input_order() {
+    let config = DimensionalConfig::from_string(r#"
+      dimensions { dimension-keys = [env, network], available-dimensions { env = [dev], network = [local] } }
+      "dimension:env=dev" { x = 1 }
+      "dimension:network=local" { x = 2 }
+    "#).unwrap();
+    assert_eq!(
+        config
+            .items
+            .iter()
+            .map(|i| (i.item.pattern(), i.item.rank()))
+            .collect::<Vec<_>>(),
+        [("network=local", 4), ("env=dev", 5)]
+    );
+    assert!(config.base.keys().is_empty());
+}
+
+#[test]
+fn null_leaves_are_not_discovered() {
+    let config = DimensionalConfig::from_string(
+        r#"
+      dimensions { dimension-keys = [env], available-dimensions { env = [dev, prod] } }
+      "dimension:env=dev" { hidden = null }
+      "dimension:env=prod" { hidden = null, visible = 1 }
+    "#,
+    )
+    .unwrap();
+    assert_eq!(config.items.len(), 1);
+    assert_eq!(config.items[0].path.last().unwrap(), "visible");
+    assert!(config
+        .base
+        .get(r#""dimension:env=dev".hidden"#)
+        .unwrap()
+        .is_null());
+    assert!(!config.base.has(r#""dimension:env=prod""#));
+}
+
+#[test]
+fn java_path_probe_cases() {
+    let def = "dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }\n";
+    for (name, body, expected) in [
+        (
+            "incidental",
+            r#""prefix-dimension:env=dev" { x=1 }"#,
+            "env=dev",
+        ),
+        (
+            "nested-dim",
+            r#""dimension:env=dev" { "dimension:env=dev" { x=1 } }"#,
+            "env=dev",
+        ),
+    ] {
+        let config = DimensionalConfig::from_string(&format!("{def}{body}")).unwrap();
+        assert_eq!(config.items.len(), 1, "{name}");
+        assert_eq!(config.items[0].item.pattern(), expected, "{name}");
+        assert!(config.base.keys().is_empty(), "{name}");
+        println!("{name} pattern={expected:?} base=empty");
+    }
+    assert!(DimensionalConfig::from_string(&format!(
+        r#"{def}"dimension:env=dev\"suffix" {{ x=1 }}"#
+    ))
+    .is_err());
+}
+
+#[test]
+fn project1_includes_merge_blocks_and_strip_all() {
+    let config = DimensionalConfig::from_file(fixture("project1/project1.conf")).unwrap();
+    assert_eq!(config.dimensions.dimension_keys, ["environment", "network"]);
+    let production: Vec<_> = config
+        .items
+        .iter()
+        .filter(|i| i.item.pattern() == "environment=production")
+        .collect();
+    assert_eq!(production.len(), 2);
+    assert!(production.iter().any(|i| i.path[1] == "app1"));
+    assert!(production.iter().any(|i| i.path[1] == "app2"));
+    assert_eq!(config.base.keys(), ["app1", "app2"]);
+    assert!(!config.base.get_bool("app1.enable").unwrap());
+    assert!(!config.base.get_bool("app2.enable").unwrap());
 }
 
 #[test]
