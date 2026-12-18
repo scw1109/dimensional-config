@@ -1,3 +1,5 @@
+// Modified from hocon-parser 1.14.4: added unresolved-preserving
+// Config::without_segments and Config::copy_segments_to. See FORK.md.
 use crate::error::{ConfigError, NotResolvedError};
 use crate::numeric_array::numeric_object_to_array;
 use crate::units::{read_bytes, read_duration, read_period, UnitError};
