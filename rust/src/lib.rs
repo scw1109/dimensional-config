@@ -1,11 +1,201 @@
-//! Core dimension model. See `rust/SPEC.md` for the Java reference behavior.
-//!
-//! This module does not load configuration; callers supply the ordered keys and
-//! list-valued entries from the `dimensions` object.
+//! Dimensional configuration loading and core model. See `rust/SPEC.md`.
 
+use hocon::{Config, HoconValue};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
+use std::path::Path;
+
+/// Errors returned while loading a dimensional configuration.
+#[derive(Debug)]
+pub enum LoadError {
+    Hocon(hocon::HoconError),
+    Dimension(DimensionError),
+    InvalidDimensions(String),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Hocon(e) => e.fmt(f),
+            Self::Dimension(e) => e.fmt(f),
+            Self::InvalidDimensions(e) => write!(f, "invalid dimensions: {e}"),
+        }
+    }
+}
+impl Error for LoadError {}
+impl From<hocon::HoconError> for LoadError {
+    fn from(e: hocon::HoconError) -> Self {
+        Self::Hocon(e)
+    }
+}
+impl From<DimensionError> for LoadError {
+    fn from(e: DimensionError) -> Self {
+        Self::Dimension(e)
+    }
+}
+
+/// One discovered leaf and the dimension pattern governing it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DimensionLeaf {
+    pub item: DimensionItem,
+    /// Literal path segments including the dimension segment.
+    pub path: Vec<String>,
+    pub value: HoconValue,
+}
+
+/// Parsed and separated configuration. Parsing resolves substitutions up front.
+#[derive(Clone, Debug)]
+pub struct DimensionalConfig {
+    pub original: Config,
+    pub base: Config,
+    pub dimensions: DefinedDimensions,
+    pub dimension_available: bool,
+    pub items: Vec<DimensionLeaf>,
+}
+
+impl DimensionalConfig {
+    pub fn from_string(input: &str) -> Result<Self, LoadError> {
+        Self::from_config(hocon::parse(input)?)
+    }
+
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, LoadError> {
+        Self::from_config(hocon::parse_file(path)?)
+    }
+
+    /// Accept a resolved configuration; unresolved subtree editing is not supported.
+    pub fn from_config(original: Config) -> Result<Self, LoadError> {
+        let definition = original.get("dimensions");
+        if definition.is_none_or(HoconValue::is_null) {
+            return Ok(Self {
+                base: original.clone(),
+                original,
+                dimensions: DefinedDimensions::default(),
+                dimension_available: false,
+                items: vec![],
+            });
+        }
+        if !original.is_resolved() {
+            return Err(LoadError::InvalidDimensions(
+                "unresolved config cannot be stripped".into(),
+            ));
+        }
+        let object = definition
+            .and_then(HoconValue::as_object)
+            .ok_or_else(|| LoadError::InvalidDimensions("dimensions must be an object".into()))?;
+        let mut dimensions = DefinedDimensions::default();
+        if let Some(keys) = object.get("dimension-keys") {
+            dimensions.dimension_keys = string_list(keys)?;
+        }
+        if let Some(available) = object.get("available-dimensions") {
+            let available = available.as_object().ok_or_else(|| {
+                LoadError::InvalidDimensions("available-dimensions must be an object".into())
+            })?;
+            for (key, value) in available {
+                if value.as_array().is_some() {
+                    dimensions
+                        .available_dimensions
+                        .insert(key.clone(), string_list(value)?);
+                }
+            }
+        }
+        let mut root = original
+            .keys()
+            .into_iter()
+            .map(|key| {
+                (
+                    key.to_owned(),
+                    original
+                        .get(&format!(
+                            "\"{}\"",
+                            key.replace('\\', "\\\\").replace('"', "\\\"")
+                        ))
+                        .expect("key from config")
+                        .clone(),
+                )
+            })
+            .collect();
+        let mut items = Vec::new();
+        strip(&mut root, &mut Vec::new(), &dimensions, &mut items)?;
+        root.shift_remove("dimensions");
+        items.sort_by_key(|leaf| leaf.item.rank());
+        Ok(Self {
+            original,
+            base: Config::new(root),
+            dimensions,
+            dimension_available: true,
+            items,
+        })
+    }
+}
+
+fn string_list(value: &HoconValue) -> Result<Vec<String>, LoadError> {
+    value
+        .as_array()
+        .ok_or_else(|| LoadError::InvalidDimensions("expected list".into()))?
+        .iter()
+        .map(|v| match v {
+            HoconValue::Scalar(s) if !v.is_null() => Ok(s.raw.clone()),
+            _ => Err(LoadError::InvalidDimensions("expected string list".into())),
+        })
+        .collect()
+}
+
+fn strip(
+    map: &mut hocon_map::Map,
+    path: &mut Vec<String>,
+    dimensions: &DefinedDimensions,
+    items: &mut Vec<DimensionLeaf>,
+) -> Result<(), LoadError> {
+    let keys: Vec<String> = map.keys().cloned().collect();
+    for key in keys {
+        path.push(key.clone());
+        if key.contains("dimension:") {
+            let value = map.get(&key).expect("existing key");
+            let before = items.len();
+            collect_leaves(value, path, dimensions, items)?;
+            if items.len() > before {
+                map.shift_remove(&key);
+            }
+        } else if let Some(HoconValue::Object(child)) = map.get_mut(&key) {
+            strip(child, path, dimensions, items)?;
+        }
+        path.pop();
+    }
+    Ok(())
+}
+
+fn collect_leaves(
+    value: &HoconValue,
+    path: &mut Vec<String>,
+    dimensions: &DefinedDimensions,
+    items: &mut Vec<DimensionLeaf>,
+) -> Result<(), LoadError> {
+    if let HoconValue::Object(map) = value {
+        for (key, child) in map {
+            path.push(key.clone());
+            collect_leaves(child, path, dimensions, items)?;
+            path.pop();
+        }
+    } else {
+        let segment = path
+            .iter()
+            .find(|s| s.contains("dimension:"))
+            .expect("dimension ancestor");
+        let item = DimensionItem::parse(&format!("{segment}\""), dimensions)?;
+        items.push(DimensionLeaf {
+            item,
+            path: path.clone(),
+            value: value.clone(),
+        });
+    }
+    Ok(())
+}
+
+// HoconValue exposes IndexMap as its object representation.
+mod hocon_map {
+    pub type Map = indexmap::IndexMap<String, hocon::HoconValue>;
+}
 
 /// The ordered `dimension-keys` and list-valued `available-dimensions` entries.
 ///

@@ -3,3 +3,7 @@ name = "dimensional-config"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+
+[dependencies]
+hocon-parser = "=1.14.4"
+indexmap = "2"
