@@ -46,5 +46,14 @@ public class LoadProbe {
                 System.out.println("unresolved relocation=ok x=" + relocated.getInt("x"));
             } catch (Exception e) { System.out.println("unresolved relocation ERROR " + e.getClass().getSimpleName()); }
         }
+        String complex = DEF + "source=world\ngreeting=\"hello\" ${source}\nn=1\nn=${n}2\n"
+            + "\"dimension:env=dev\" { msg=\"selected\" ${source}, nested { x=${source} } }";
+        Config complexConfig = ConfigFactory.parseString(complex);
+        try {
+            DimensionalConfig dc = DimensionalConfig.buildFrom(complexConfig);
+            Config base = dc.getConfigWithoutDimension();
+            System.out.println("complex baseResolved=" + base.isResolved() + " base resolved greeting="
+                + base.resolve().getString("greeting") + " n=" + base.resolve().getString("n"));
+        } catch (Exception e) { System.out.println("complex ERROR " + e.getClass().getSimpleName()); }
     }
 }

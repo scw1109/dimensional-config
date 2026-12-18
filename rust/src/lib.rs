@@ -63,7 +63,23 @@ impl DimensionalConfig {
         Self::from_config(hocon::parse_file(path)?)
     }
 
-    /// Accept a resolved configuration; unresolved subtree editing is not supported.
+    /// Parse without resolving substitutions, for selection before resolution.
+    pub fn from_string_unresolved(input: &str) -> Result<Self, LoadError> {
+        Self::from_config(hocon::parse_string_with_options(
+            input,
+            hocon::ParseOptions::defaults().with_resolve_substitutions(false),
+        )?)
+    }
+
+    /// Parse a file without resolving substitutions; relative includes are retained.
+    pub fn from_file_unresolved(path: impl AsRef<Path>) -> Result<Self, LoadError> {
+        Self::from_config(hocon::parse_file_with_options(
+            path,
+            hocon::ParseOptions::defaults().with_resolve_substitutions(false),
+        )?)
+    }
+
+    /// Preserve unresolved nodes and their history while stripping the base.
     pub fn from_config(original: Config) -> Result<Self, LoadError> {
         let definition = original.get("dimensions");
         if definition.is_none_or(HoconValue::is_null) {
@@ -74,11 +90,6 @@ impl DimensionalConfig {
                 dimension_available: false,
                 items: vec![],
             });
-        }
-        if !original.is_resolved() {
-            return Err(LoadError::InvalidDimensions(
-                "unresolved config cannot be stripped".into(),
-            ));
         }
         let object = definition
             .and_then(HoconValue::as_object)
@@ -117,11 +128,19 @@ impl DimensionalConfig {
             .collect();
         let mut items = Vec::new();
         strip(&mut root, &mut Vec::new(), &dimensions, &mut items)?;
-        root.shift_remove("dimensions");
+        let mut base = original.without_segments(&["dimensions".to_string()]);
+        for leaf in &items {
+            let index = leaf
+                .path
+                .iter()
+                .position(|s| s.contains("dimension:"))
+                .expect("discovered dimension");
+            base = base.without_segments(&leaf.path[..=index]);
+        }
         items.sort_by_key(|leaf| leaf.item.rank());
         Ok(Self {
             original,
-            base: Config::new(root),
+            base,
             dimensions,
             dimension_available: true,
             items,

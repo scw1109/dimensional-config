@@ -153,7 +153,7 @@ fn project1_includes_merge_blocks_and_strip_all() {
 }
 
 #[test]
-fn unresolved_no_dimension_is_preserved_but_dimensional_is_rejected() {
+fn unresolved_no_dimension_and_base_are_preserved() {
     let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);
     let plain = hocon::parse_string_with_options("a = ${missing}", options.clone()).unwrap();
     let config = DimensionalConfig::from_config(plain.clone()).unwrap();
@@ -161,7 +161,81 @@ fn unresolved_no_dimension_is_preserved_but_dimensional_is_rejected() {
     assert!(!config.base.is_resolved());
     let dimensional =
         hocon::parse_string_with_options("dimensions {} \na = ${missing}", options).unwrap();
-    assert!(DimensionalConfig::from_config(dimensional).is_err());
+    let dimensional = DimensionalConfig::from_config(dimensional).unwrap();
+    assert!(!dimensional.base.is_resolved());
+    assert!(!dimensional.base.has("dimensions"));
+    assert!(dimensional
+        .base
+        .resolve(hocon::ResolveOptions::defaults())
+        .is_err());
+}
+
+#[test]
+fn unresolved_leaf_relocation_and_base_resolution_preserve_history() {
+    let config = DimensionalConfig::from_string_unresolved(
+        r#"
+        dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }
+        source=world
+        greeting="hello" ${source}
+        n=1
+        n=${n}2
+        "dimension:env=dev" { msg="selected" ${source}, nested { x=${source} } }
+    "#,
+    )
+    .unwrap();
+    assert!(!config.base.is_resolved());
+    assert_eq!(config.items.len(), 2);
+    assert!(!config.base.has(r#""dimension:env=dev""#));
+    let resolved = config
+        .base
+        .resolve(hocon::ResolveOptions::defaults())
+        .unwrap();
+    assert_eq!(resolved.get_string("greeting").unwrap(), "hello world");
+    assert_eq!(resolved.get_string("n").unwrap(), "12");
+    let source = vec!["dimension:env=dev".into(), "msg".into()];
+    let destination = vec!["selected".into(), "msg".into()];
+    let moved = config
+        .original
+        .copy_segments_to(&source, &config.base, &destination)
+        .unwrap();
+    assert_eq!(
+        moved
+            .resolve(hocon::ResolveOptions::defaults())
+            .unwrap()
+            .get_string("selected.msg")
+            .unwrap(),
+        "selected world"
+    );
+    assert!(config.original.has(r#""dimension:env=dev".msg"#));
+    assert!(!config.original.is_resolved());
+}
+
+#[test]
+fn removing_only_unresolved_dimension_restores_resolved_base() {
+    let config = DimensionalConfig::from_string_unresolved(
+        r#"
+      dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }
+      source=world
+      "dimension:env=dev" { x=${source} }
+    "#,
+    )
+    .unwrap();
+    assert!(!config.original.is_resolved());
+    assert!(config.base.is_resolved());
+    assert_eq!(config.items.len(), 1);
+    assert_eq!(config.base.get_string("source").unwrap(), "world");
+    assert!(!config.base.has(r#""dimension:env=dev""#));
+}
+
+#[test]
+fn unresolved_file_load_preserves_relative_includes() {
+    let config =
+        DimensionalConfig::from_file_unresolved(fixture("project1/project1.conf")).unwrap();
+    assert_eq!(config.dimensions.dimension_keys, ["environment", "network"]);
+    assert_eq!(config.items.len(), 5);
+    assert!(!config.base.get_bool("app1.enable").unwrap());
+    assert!(!config.base.get_bool("app2.enable").unwrap());
+    assert_eq!(config.base.keys(), ["app1", "app2"]);
 }
 
 #[test]

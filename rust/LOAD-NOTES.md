@@ -19,13 +19,14 @@ Observed on this worktree:
 * `incidental` and `nested-dim`: Java discovers one leaf and strips the outer segment; Rust's `java_path_probe_cases` checks the same, including pattern `env=dev`. This does not establish general parity for arbitrary nested blocks.
 * `embedded-quote`: Java fails with `ConfigException.BadPath` when stripping the malformed rendered path; Rust now rejects that dimension key too, with a Rust error rather than the same exception. Other escaped keys and prefix locations are not exhaustively verified.
 * `project1`: Java produces production `app1.enable=true, app2.enable=true` and base `{"app1":{"enable":false},"app2":{"enable":false}}`; Rust's `project1_includes_merge_blocks_and_strip_all` checks two production leaves and exactly that base shape.
-* Java builds with unresolved base `${missing}` or `${other}` and preserves an unresolved base; `withoutPath` also preserves it. A block containing `x=${other}` is stripped into a resolved base, but Java's `getValue` on that unresolved leaf throws `NotResolved`, so the attempted relocation fails. Rust currently rejects all dimensional unresolved inputs; `unresolved_no_dimension_is_preserved_but_dimensional_is_rejected` makes this explicit.
+* Java builds with unresolved base `${missing}` or `${other}` and preserves an unresolved base; `withoutPath` also preserves it. A block containing `x=${other}` is stripped into a resolved base, but Java's `getValue` on that unresolved leaf throws `NotResolved`, so the attempted relocation fails. Rust's `unresolved_no_dimension_and_base_are_preserved` and `removing_only_unresolved_dimension_restores_resolved_base` cover those base cases.
+* The complex Java probe preserves an unresolved base and resolves it to `greeting=hello world, n=12` after stripping, including concatenation and self-reference. Rust's `unresolved_leaf_relocation_and_base_resolution_preserve_history` checks the same values and additionally relocates an unresolved concatenation before resolving; Java's public `getValue` cannot perform that relocation. Rust also verifies unresolved file loading and relative project1 includes.
 
 These tests do not cover all Java classpath loading, path escaping, optional
 environment substitutions, fallback, selector application, or rank ties.
 Empty objects have no leaves and are not discovered. Null leaves are skipped.
 
-## Unresolved tree assessment and decision
+## Unresolved tree assessment and implementation
 
 `hocon-parser` 1.14.4's public `Config` holds a private `unresolved_tree` in
 addition to its public-facing partial `HoconValue` tree. `Config::new` marks a
@@ -51,13 +52,26 @@ so it does not solve this requirement. A separate original-source adapter would
 need to reproduce full include/merge and substitution semantics and is not a
 safe small adapter.
 
-Decision for this Q3 candidate: keep the provisional `hocon-parser` for resolved
-file/string loading and explicit rejection of unresolved dimensional configs;
-do not claim unresolved preservation or readiness for Q4. No-dimension inputs
-passed to `from_config` are returned unchanged, including unresolved state.
-This is a material SPEC limitation, not Java parity; acceptance or an upstream
-extension/fork is required before a selector can meet the unresolved contract.
-String and file constructors resolve eagerly like the Java master fixture
-loader, so missing references can fail earlier than Java `buildFrom` on a
-caller-provided unresolved config. The top-level quoted-key copying and unusual
-control characters, Java classpath fallbacks, and ties remain unverified.
+Implemented the extension as a local Apache-2.0 licensed fork under
+`rust/vendor/hocon-parser`, based on the crates.io 1.14.4 source. Its public
+`Config::without_segments` deletes literal segments directly from its own
+unresolved tree, including the removed key's prior/reset metadata, and
+`Config::copy_segments_to` copies an unresolved leaf and its own prior/reset
+history into a new config without exposing unstable resolver types. Base
+stripping now uses this API; the original config and each leaf's literal path
+are retained for later relocation. An unresolved leaf's public `HoconValue`
+view is only a placeholder, not an extractable representation; use the original
+config and path with `copy_segments_to` to retain its full internal structure.
+The fork is an ongoing maintenance burden; the extension should be upstreamed
+and the vendored copy replaced when a compatible stable API is published.
+
+`from_string` and `from_file` still resolve eagerly like the Java master fixture
+loader; `from_string_unresolved`, `from_file_unresolved`, and `from_config`
+preserve unresolved state. No-dimension `from_config` returns the input
+unchanged. Relocation supports literal object paths and rejects non-object
+intermediate destinations. It is not yet a selector implementation, and full
+Java parity for fallback, environment overrides, priors inherited from ancestor
+paths, quoted control characters, classpath fallbacks, and ties requires Q4
+testing; moving a leaf out of a context can change relative substitution or
+self-reference semantics. The tests demonstrate specific supported cases, not
+a proof of all resolver invariants.

@@ -25,8 +25,6 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 [[package]]
 name = "hocon-parser"
 version = "1.14.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bcbedca8d331f141d35bc276aac5e9c1a15e49bc124c269c3d71908e1cc0c43"
 dependencies = [
  "indexmap",
 ]

@@ -5,5 +5,5 @@ edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-hocon-parser = "=1.14.4"
+hocon-parser = { path = "vendor/hocon-parser" }
 indexmap = "2"
