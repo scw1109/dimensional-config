@@ -1,4 +1,27 @@
-//! Dimensional configuration loading and core model. See `rust/SPEC.md`.
+//! Dimension-aware HOCON configuration selection.
+//!
+//! A selector overlays matching dimension blocks on the base configuration.
+//! Use the unresolved constructors when substitutions should resolve *after*
+//! selection; eager constructors resolve them while loading.
+//!
+//! ```
+//! use dimensional_config::DimensionalConfig;
+//!
+//! let config = DimensionalConfig::from_string(r#"
+//!     dimensions {
+//!         dimension-keys = [env]
+//!         available-dimensions { env = [dev, prod] }
+//!     }
+//!     greeting = hello
+//!     "dimension:env=prod" { greeting = welcome }
+//! "#)?;
+//! let selected = config.selector().set("env", "prod").get_config()?;
+//! assert_eq!(selected.get_string("greeting")?, "welcome");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! See the repository's `rust/README.md` and `rust/SPEC.md` for compatibility
+//! notes and limitations.
 
 use hocon::{Config, HoconValue};
 use std::collections::HashMap;
@@ -9,9 +32,13 @@ use std::path::Path;
 /// Errors returned while loading a dimensional configuration.
 #[derive(Debug)]
 pub enum LoadError {
+    /// HOCON parsing or resolution failed.
     Hocon(hocon::HoconError),
+    /// A configuration operation failed.
     Config(hocon::ConfigError),
+    /// A dimension pattern or index is invalid.
     Dimension(DimensionError),
+    /// The dimensions definition or path is invalid.
     InvalidDimensions(String),
 }
 
@@ -45,19 +72,26 @@ impl From<DimensionError> for LoadError {
 /// One discovered leaf and the dimension pattern governing it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DimensionLeaf {
+    /// Parsed pattern and rank for this leaf.
     pub item: DimensionItem,
     /// Literal path segments including the dimension segment.
     pub path: Vec<String>,
+    /// Public value view; unresolved values may be placeholders.
     pub value: HoconValue,
 }
 
-/// Parsed and separated configuration. Parsing resolves substitutions up front.
+/// Parsed and separated configuration, retaining the input's resolution state.
 #[derive(Clone, Debug)]
 pub struct DimensionalConfig {
+    /// Original input configuration.
     pub original: Config,
+    /// Configuration with the definition and discovered dimension blocks removed.
     pub base: Config,
+    /// Parsed dimension definitions.
     pub dimensions: DefinedDimensions,
+    /// Whether a non-null `dimensions` definition was present.
     pub dimension_available: bool,
+    /// Discovered non-null leaves, sorted by ascending rank.
     pub items: Vec<DimensionLeaf>,
 }
 
@@ -69,10 +103,12 @@ impl DimensionalConfig {
             values: HashMap::new(),
         }
     }
+    /// Parse a HOCON string, resolving substitutions before selection.
     pub fn from_string(input: &str) -> Result<Self, LoadError> {
         Self::from_config(hocon::parse(input)?)
     }
 
+    /// Parse a HOCON file with relative includes, resolving before selection.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, LoadError> {
         Self::from_config(hocon::parse_file(path)?)
     }
@@ -85,7 +121,7 @@ impl DimensionalConfig {
         )?)
     }
 
-    /// Parse a file without resolving substitutions; relative includes are retained.
+    /// Parse a file and its relative includes without resolving substitutions.
     pub fn from_file_unresolved(path: impl AsRef<Path>) -> Result<Self, LoadError> {
         Self::from_config(hocon::parse_file_with_options(
             path,
@@ -93,7 +129,7 @@ impl DimensionalConfig {
         )?)
     }
 
-    /// Preserve unresolved nodes and their history while stripping the base.
+    /// Split an existing config, preserving unresolved nodes and their history.
     pub fn from_config(original: Config) -> Result<Self, LoadError> {
         let definition = original.get("dimensions");
         if definition.is_none_or(HoconValue::is_null) {
@@ -169,12 +205,16 @@ pub struct DimensionalConfigSelector<'a> {
 }
 
 impl DimensionalConfigSelector<'_> {
+    /// Set or replace a selected value; unknown names are ignored during matching.
     pub fn set(&mut self, key: impl Into<String>, value: impl Into<String>) -> &mut Self {
         self.values.insert(key.into(), value.into());
         self
     }
 
     /// Apply matching leaves in rank order, then resolve against the base.
+    ///
+    /// With no dimensions definition, returns the original config unchanged,
+    /// including its resolution state.
     pub fn get_config(&self) -> Result<Config, LoadError> {
         if !self.config.dimension_available {
             return Ok(self.config.original.clone());
@@ -282,16 +322,22 @@ mod hocon_map {
 /// As in Java's `DefinedDimensions` setters, the two collections need not agree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DefinedDimensions {
+    /// Dimension names in precedence order.
     pub dimension_keys: Vec<String>,
+    /// Allowed values for each dimension, in index order.
     pub available_dimensions: HashMap<String, Vec<String>>,
 }
 
 /// Invalid input that Java would otherwise fail on while building an index or parsing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DimensionError {
+    /// The path has no `dimension:` prefix.
     MissingPrefix,
+    /// No quote terminates the pattern.
     MissingClosingQuote,
+    /// A pattern pair lacks a key/value separator or usable value.
     InvalidPair(String),
+    /// A supplied declared dimension has no available-values list.
     MissingAvailableDimension(String),
 }
 
@@ -401,12 +447,15 @@ impl DimensionItem {
         }
     }
 
+    /// Original pattern text following `dimension:`.
     pub fn pattern(&self) -> &str {
         &self.pattern
     }
+    /// Pattern value indexes; `None` is a wildcard.
     pub fn dimension_index(&self) -> &[Option<usize>] {
         &self.dimension_index
     }
+    /// Java-compatible additive precedence rank; higher ranks apply later.
     pub fn rank(&self) -> usize {
         self.rank
     }
