@@ -1,0 +1,48 @@
+# Dimensional Config for Rust
+
+This crate selects dimension-specific HOCON values over a base configuration.
+It is a Rust implementation of the Java library in this repository, currently
+at version 0.1.0 and not published. Run it from the repository with Cargo:
+
+```rust
+use dimensional_config::DimensionalConfig;
+
+let config = DimensionalConfig::from_string(r#"
+    dimensions {
+        dimension-keys = [env]
+        available-dimensions { env = [dev, prod] }
+    }
+    greeting = hello
+    "dimension:env=prod" { greeting = welcome }
+"#)?;
+let selected = config.selector().set("env", "prod").get_config()?;
+assert_eq!(selected.get_string("greeting")?, "welcome");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The same example is tested as a crate-level doctest. `from_string` and
+`from_file` resolve substitutions during parsing; use their `_unresolved`
+counterparts to resolve after selection. File loading supports relative includes.
+If there is no non-null `dimensions` definition, selection returns the original
+configuration unchanged, including its resolution state.
+
+## Java parity and status
+
+The API follows the Java definition, index, wildcard, rank and overlay model.
+Unknown pattern values act as wildcards; unknown selector values act as unset.
+Equal-rank precedence is not guaranteed. Rust returns errors for malformed
+input where Java may throw. The Java fixture suites have Rust counterparts, but
+full HOCON and Java loader parity is not guaranteed: in particular, Java
+classpath and system-property loading are not provided. Unresolved selection
+can work in cases where Java's Typesafe Config access fails. See `SPEC.md` for
+the reference semantics and `LOAD-NOTES.md` for implementation caveats.
+
+The crate uses a locally modified `hocon-parser` fork to preserve unresolved
+values (see `vendor/hocon-parser/FORK.md`). Publishing requires a separately
+decided solution for that path dependency; package metadata alone does not make
+the crate publishable.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+```
