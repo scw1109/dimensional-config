@@ -10,6 +10,7 @@ use std::path::Path;
 #[derive(Debug)]
 pub enum LoadError {
     Hocon(hocon::HoconError),
+    Config(hocon::ConfigError),
     Dimension(DimensionError),
     InvalidDimensions(String),
 }
@@ -18,9 +19,15 @@ impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Hocon(e) => e.fmt(f),
+            Self::Config(e) => e.fmt(f),
             Self::Dimension(e) => e.fmt(f),
             Self::InvalidDimensions(e) => write!(f, "invalid dimensions: {e}"),
         }
+    }
+}
+impl From<hocon::ConfigError> for LoadError {
+    fn from(e: hocon::ConfigError) -> Self {
+        Self::Config(e)
     }
 }
 impl Error for LoadError {}
@@ -55,6 +62,13 @@ pub struct DimensionalConfig {
 }
 
 impl DimensionalConfig {
+    /// Create an independent selector with no dimension values set.
+    pub fn selector(&self) -> DimensionalConfigSelector<'_> {
+        DimensionalConfigSelector {
+            config: self,
+            values: HashMap::new(),
+        }
+    }
     pub fn from_string(input: &str) -> Result<Self, LoadError> {
         Self::from_config(hocon::parse(input)?)
     }
@@ -145,6 +159,48 @@ impl DimensionalConfig {
             dimension_available: true,
             items,
         })
+    }
+}
+
+/// A reusable selection of dimension values.
+pub struct DimensionalConfigSelector<'a> {
+    config: &'a DimensionalConfig,
+    values: HashMap<String, String>,
+}
+
+impl DimensionalConfigSelector<'_> {
+    pub fn set(&mut self, key: impl Into<String>, value: impl Into<String>) -> &mut Self {
+        self.values.insert(key.into(), value.into());
+        self
+    }
+
+    /// Apply matching leaves in rank order, then resolve against the base.
+    pub fn get_config(&self) -> Result<Config, LoadError> {
+        if !self.config.dimension_available {
+            return Ok(self.config.original.clone());
+        }
+        let index = self.config.dimensions.build_index(&self.values)?;
+        let mut overlay = Config::new(Default::default());
+        for leaf in &self.config.items {
+            if leaf.item.matches(&index) {
+                let mut destination = leaf.path.clone();
+                let expected = format!("dimension:{}", leaf.item.pattern());
+                let Some(position) = destination
+                    .iter()
+                    .position(|s| s == &expected)
+                else {
+                    continue;
+                };
+                destination.remove(position);
+                overlay =
+                    self.config
+                        .original
+                        .copy_segments_to(&leaf.path, &overlay, &destination)?;
+            }
+        }
+        Ok(overlay
+            .with_fallback(&self.config.base)
+            .resolve(hocon::ResolveOptions::defaults())?)
     }
 }
 

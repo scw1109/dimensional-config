@@ -8,7 +8,8 @@ and benchmarks are not included in this copy.
 
 The local code changes in `src/config.rs` add `Config::without_segments` and
 `Config::copy_segments_to` to remove and copy literal paths while retaining
-unresolved values and their history. See `../../LOAD-NOTES.md` for the rationale
+unresolved values and their history. Copying replaces non-object destination
+ancestors when creating a nested path. See `../../LOAD-NOTES.md` for the rationale
 and limitations.
 
 The upstream Apache License 2.0 is retained unchanged in `LICENSE`.
