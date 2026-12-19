@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'rust/**'
+      - 'python/**'
       - 'fuzz/**'
       - 'docs/quality-q17.md'
       - 'vendor/**'
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'rust/**'
+      - 'python/**'
       - 'fuzz/**'
       - 'docs/quality-q17.md'
       - 'vendor/**'
@@ -45,6 +47,27 @@ jobs:
         with:
           name: rust-coverage
           path: lcov.info
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.8', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --locked --manifest-path python/Cargo.toml --all-targets -- -D warnings
+      - run: python -m venv .venv
+      - run: .venv/bin/pip install maturin pytest
+      - run: .venv/bin/maturin develop --locked --manifest-path python/Cargo.toml
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+      - run: .venv/bin/python -m pytest -q python/tests
   audit:
     runs-on: ubuntu-latest
     steps:

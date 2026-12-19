@@ -1,25 +1,22 @@
-// PyO3 0.22 macros generate conversions flagged by newer Clippy versions.
-#![allow(clippy::useless_conversion)]
-
 use ::dimensional_config::{
     core::Value, Config as RustConfig, DimensionalConfig as RustDimensional,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
+use pyo3::types::{PyBool, PyDict, PyList, PyString};
 use std::collections::HashMap;
 
 fn error(e: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(e.to_string())
 }
 
-fn to_python(py: Python<'_>, value: &Value) -> PyResult<PyObject> {
+fn to_python(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
     Ok(match value {
         Value::Null => py.None(),
-        Value::Bool(v) => v.into_py(py),
-        Value::String(v) => v.into_py(py),
+        Value::Bool(v) => PyBool::new(py, *v).to_owned().into_any().unbind(),
+        Value::String(v) => PyString::new(py, v).into_any().unbind(),
         Value::Number(v) => {
-            let builtins = py.import_bound("builtins")?;
+            let builtins = py.import("builtins")?;
             if v.contains(['.', 'e', 'E']) {
                 builtins.getattr("float")?.call1((v,))?.unbind()
             } else {
@@ -27,14 +24,14 @@ fn to_python(py: Python<'_>, value: &Value) -> PyResult<PyObject> {
             }
         }
         Value::Array(values) => {
-            let list = PyList::empty_bound(py);
+            let list = PyList::empty(py);
             for value in values {
                 list.append(to_python(py, value)?)?;
             }
             list.into_any().unbind()
         }
         Value::Object(values) => {
-            let dict = PyDict::new_bound(py);
+            let dict = PyDict::new(py);
             for (key, value) in values.iter() {
                 dict.set_item(key, to_python(py, value)?)?;
             }
@@ -109,13 +106,13 @@ impl Configuration {
             inner: self.inner.get_config(path).map_err(error)?,
         })
     }
-    fn get_list(&self, py: Python<'_>, path: &str) -> PyResult<PyObject> {
+    fn get_list(&self, py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
         to_python(py, &Value::Array(self.inner.get_list(path).map_err(error)?))
     }
-    fn to_dict(&self, py: Python<'_>) -> PyResult<PyObject> {
+    fn to_dict(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         // Resolve first: an unresolved value must not silently disappear.
         let config = self.inner.resolve().map_err(error)?;
-        let dict = PyDict::new_bound(py);
+        let dict = PyDict::new(py);
         for key in config.keys() {
             let path = format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""));
             let value = config.get(&path).ok_or_else(|| error("unresolved value"))?;

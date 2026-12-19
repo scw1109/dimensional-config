@@ -22,12 +22,14 @@ started with empty corpora and ran concurrently; this is only a smoke test.
 
 ## Audit status
 
-`cargo audit` on 2026-12-19 scanned the workspace lockfile and exited 1:
-`pyo3` 0.22.6 has RUSTSEC-2026-0177 (fixed in 0.29.0) and
-RUSTSEC-2025-0020 (fixed in 0.24.1). It also warned that `unsafe-libyaml`
-0.2.11 is unmaintained (RUSTSEC-2024-0449). These findings are **not waived**:
-upgrading the Python binding and replacing the YAML dependency require follow-up
-and validation. No clean audit is claimed.
+The initial `cargo audit` found RUSTSEC-2026-0177 and RUSTSEC-2025-0020
+in `pyo3` 0.22.6. The Python binding now uses 0.29.3; a subsequent
+`cargo audit` on 2026-12-19 exited 0 with no vulnerabilities, but still
+reported RUSTSEC-2024-0449: `unsafe-libyaml` 0.2.11 is unmaintained.
+It enters only through the optional YAML feature's deprecated `serde_yaml`.
+This warning is **not waived**; replacing the YAML parser requires testing
+duplicate keys, tags, multiple documents, numeric conversions and error
+locations for compatibility. No fully clean audit is claimed.
 
 ## Benchmark method
 
