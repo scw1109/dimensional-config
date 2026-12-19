@@ -496,19 +496,22 @@ pub trait FormatAdapter {
 }
 
 /// HOCON parser adapter. Substitutions are resolved while parsing.
+#[cfg(feature = "hocon")]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HoconAdapter;
 
+#[cfg(feature = "hocon")]
 impl FormatAdapter for HoconAdapter {
     fn parse(&self, input: &str) -> Result<Config, Error> {
-        convert_config(hocon::parse(input).map_err(|e| Error(e.to_string()))?)
+        convert_config(hocon::parse(input).map_err(|e| Error(format!("HOCON: {e}")))?)
     }
 
     fn parse_file(&self, path: &Path) -> Result<Config, Error> {
-        convert_config(hocon::parse_file(path).map_err(|e| Error(e.to_string()))?)
+        convert_config(hocon::parse_file(path).map_err(|e| Error(format!("HOCON: {e}")))?)
     }
 }
 
+#[cfg(feature = "hocon")]
 fn convert_config(config: hocon::Config) -> Result<Config, Error> {
     let mut root = Object::new();
     for key in config.keys() {
@@ -520,6 +523,15 @@ fn convert_config(config: hocon::Config) -> Result<Config, Error> {
     }
     Ok(Config::new(root))
 }
+
+#[cfg(any(feature = "json", feature = "toml", feature = "yaml"))]
+mod formats;
+#[cfg(feature = "json")]
+pub use formats::JsonAdapter;
+#[cfg(feature = "toml")]
+pub use formats::TomlAdapter;
+#[cfg(feature = "yaml")]
+pub use formats::YamlAdapter;
 
 pub(super) fn convert_value(value: &hocon::HoconValue) -> Result<Value, Error> {
     use hocon::{HoconValue, ScalarType};

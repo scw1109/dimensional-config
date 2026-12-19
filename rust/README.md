@@ -76,6 +76,94 @@ assignment/include semantics have been proven equivalent. Properties includes
 use the adapter's properties parser. `parse` and `parse_file` remain available
 as compatibility bridges using the adapter's builder.
 
+### Formats and features
+
+The resolved core selector accepts a `core::Config` produced by any enabled
+`FormatAdapter`. The existing top-level HOCON API is unchanged.
+
+| Format | Cargo feature | Adapter | Enabled by default |
+| --- | --- | --- | --- |
+| HOCON | `hocon` | `core::HoconAdapter` | yes |
+| TOML | `toml` | `core::TomlAdapter` | no |
+| YAML | `yaml` | `core::YamlAdapter` | no |
+| JSON | `json` | `core::JsonAdapter` | no |
+
+For example, enable `features = ["toml", "yaml", "json"]` in the dependency
+declaration. `--no-default-features` removes the core HOCON adapter, but the
+existing top-level and deferred HOCON APIs still use the bundled HOCON parser;
+it is therefore still a dependency. Other features can be enabled independently.
+
+```rust,ignore
+use dimensional_config::core::{DimensionalConfig, FormatAdapter, JsonAdapter};
+let input = r#"{"dimensions":{"dimension-keys":["env"],
+  "available-dimensions":{"env":["dev","prod"]}},
+  "greeting":"hello","dimension:env=prod":{"greeting":"welcome"}}"#;
+let config = DimensionalConfig::from_config(JsonAdapter.parse(input)?)?;
+let selected = config.selector().set("env", "prod").get_config()?;
+assert_eq!(selected.get_string(&["greeting"])?, "welcome");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Equivalent dimension definitions and override blocks:
+
+```hocon
+dimensions {
+  dimension-keys = [env]
+  available-dimensions { env = [dev, prod] }
+}
+greeting = hello
+"dimension:env=prod" { greeting = welcome }
+```
+
+```toml
+greeting = "hello"
+[dimensions]
+dimension-keys = ["env"]
+[dimensions.available-dimensions]
+env = ["dev", "prod"]
+["dimension:env=prod"]
+greeting = "welcome"
+```
+
+```yaml
+dimensions:
+  dimension-keys: [env]
+  available-dimensions:
+    env: [dev, prod]
+greeting: hello
+"dimension:env=prod":
+  greeting: welcome
+```
+
+```json
+{
+  "dimensions": {
+    "dimension-keys": ["env"],
+    "available-dimensions": {"env": ["dev", "prod"]}
+  },
+  "greeting": "hello",
+  "dimension:env=prod": {"greeting": "welcome"}
+}
+```
+
+Dimension block keys are literal keys and may occur inside nested objects.
+Quote them as shown; TOML needs quotes because `:` and `=` are not valid bare
+key characters. JSON always requires quoted keys. Use the syntax native to
+each format, not HOCON includes or substitutions in the other three formats.
+The adapters parse UTF-8 text and require an object root; `parse_file` reads
+the named file and reports its path on errors. Parser diagnostics include the
+format and, when provided by the parser, a line and column. If the YAML parser
+does not provide a location, the error explicitly says so; I/O errors have no
+input position.
+
+TOML has no null value; its date/time values become core strings and numeric
+values are normalized by the TOML parser. JSON preserves arbitrary-precision
+number text and source object order; duplicate JSON keys use the last value.
+YAML accepts one document and string mapping keys, rejects duplicate keys and
+custom tags, and converts numbers through the YAML parser's integer/floating
+types. As with HOCON, the core selector operates on resolved values. The
+optional parsers' dependencies and license audit are in `DEPENDENCIES.md`.
+
 ```sh
 cargo test --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings

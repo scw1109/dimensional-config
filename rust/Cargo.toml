@@ -11,3 +11,14 @@ categories = ["config"]
 [dependencies]
 hocon-parser = { path = "vendor/hocon-parser" }
 indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"], optional = true }
+toml = { version = "0.8", features = ["preserve_order"], optional = true }
+serde_yaml = { version = "0.9", optional = true }
+serde = { version = "1", optional = true }
+
+[features]
+default = ["hocon"]
+hocon = []
+json = ["dep:serde_json"]
+toml = ["dep:toml"]
+yaml = ["dep:serde_yaml", "dep:serde"]
