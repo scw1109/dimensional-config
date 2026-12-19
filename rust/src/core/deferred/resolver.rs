@@ -9,6 +9,7 @@ pub(super) fn resolve(root: &Tree, env: &HashMap<String, String>) -> Result<Conf
         env,
         active: HashSet::new(),
         prior_active: HashSet::new(),
+        cache: HashMap::new(),
     };
     Ok(Config::new(resolver.object(root, &[])?))
 }
@@ -18,6 +19,7 @@ struct Resolver<'a> {
     env: &'a HashMap<String, String>,
     active: HashSet<Vec<String>>,
     prior_active: HashSet<Vec<String>>,
+    cache: HashMap<Vec<String>, Value>,
 }
 
 impl Resolver<'_> {
@@ -26,25 +28,47 @@ impl Resolver<'_> {
         for (key, expression) in &tree.fields {
             let mut field = path.to_vec();
             field.push(key.clone());
+            if !self
+                .prior_active
+                .iter()
+                .any(|prior| path.starts_with(prior))
+            {
+                self.cache.remove(&field);
+            }
             self.active.insert(field.clone());
             let mut resolved = self.expression(expression, &field);
-            if matches!(resolved, Ok(None)) {
-                if let Expression::Substitution(sub) = expression {
-                    if sub.optional {
-                        if let Some((_, prior)) =
-                            tree.prior_values.iter().find(|(name, _)| name == key)
-                        {
-                            resolved = self.expression(prior, &field);
+            if matches!(resolved, Ok(None) | Ok(Some(Value::Object(_)))) {
+                if let Some((_, prior)) = tree.prior_values.iter().find(|(name, _)| name == key) {
+                    self.prior_active.insert(field.clone());
+                    let previous = self.expression(prior, &field);
+                    self.prior_active.remove(&field);
+                    resolved = match (resolved?, previous?) {
+                        (None, previous) => Ok(previous),
+                        (Some(Value::Object(current)), Some(Value::Object(previous))) => {
+                            Ok(Some(Value::Object(merge_objects(previous, &current))))
                         }
-                    }
+                        (current, _) => Ok(current),
+                    };
                 }
             }
             self.active.remove(&field);
             if let Some(value) = resolved? {
+                self.cache_value(&field, &value);
                 result.insert(key.clone(), value);
             }
         }
         Ok(result)
+    }
+
+    fn cache_value(&mut self, path: &[String], value: &Value) {
+        self.cache.insert(path.to_vec(), value.clone());
+        if let Value::Object(object) = value {
+            for (key, child) in object.iter() {
+                let mut path = path.to_vec();
+                path.push(key.to_owned());
+                self.cache_value(&path, child);
+            }
+        }
     }
 
     fn expression(&mut self, expr: &Expression, field: &[String]) -> Result<Option<Value>, Error> {
@@ -97,6 +121,9 @@ impl Resolver<'_> {
             .collect();
         if target.is_empty() {
             return Err(Error("empty substitution path".into()));
+        }
+        if let Some(value) = self.cache.get(&target) {
+            return Ok(Some(value.clone()));
         }
         if target.len() > field.len()
             && target.starts_with(field)

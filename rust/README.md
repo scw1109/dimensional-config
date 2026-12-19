@@ -57,9 +57,6 @@ The top-level configuration, selection, merge, and substitution resolution now
 use the owned deferred tree. The HOCON adapter supplies syntax parsing and
 properties decoding. The owned resolver and builder have fixture and targeted
 differential coverage, but complete HOCON compatibility is not established.
-In particular, `x=1; x += b; x={a=1}` is rejected by the prior HOCON backend
-but currently succeeds in the owned pipeline. Do not treat this migration as
-compatible until the differential regression is fixed.
 
 ### Experimental core API
 

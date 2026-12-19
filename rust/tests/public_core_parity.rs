@@ -38,6 +38,12 @@ fn eager_public_values_match_hocon_reference() {
         "a={x=one}\na.x=${a.x}two\na={y=three}\na={z=four}",
         "a=[a]\na += b\na += c",
         "a={x=one}\na=${?a.missing}",
+        "b=${a}\na=${?a}foo",
+        "a=${?a}foo\nb=${a}",
+        "a=old\na=${a}new\nb=${a}",
+        r#""a.b"=literal
+           a.b=nested
+           x=${a.b}"#,
     ];
     for source in cases {
         let expected = hocon::parse(source).unwrap();
@@ -118,22 +124,53 @@ fn assignment_sequence_differential() {
     for first in assignments {
         for second in assignments {
             for third in assignments {
-                let source = format!("{first}\n{second}\n{third}");
-                let expected = hocon::parse(&source);
-                let actual = DimensionalConfig::from_string(&source);
-                match (expected, actual) {
-                    (Ok(expected), Ok(actual)) => {
-                        let selected = actual.selector().get_config().unwrap();
-                        assert_eq!(
-                            selected.get("x"),
-                            expected.get("x").map(convert),
-                            "{source}"
-                        );
+                for fourth in assignments {
+                    let source = format!("{first}\n{second}\n{third}\n{fourth}");
+                    let expected = hocon::parse(&source);
+                    let actual = DimensionalConfig::from_string(&source);
+                    match (expected, actual) {
+                        (Ok(expected), Ok(actual)) => {
+                            let selected = actual.selector().get_config().unwrap();
+                            assert_eq!(
+                                selected.get("x"),
+                                expected.get("x").map(convert),
+                                "{source}\nowned={:?}\nreference={:?}",
+                                dimensional_config::core::deferred::DeferredConfig::parse_owned(
+                                    &source
+                                ),
+                                dimensional_config::core::deferred::DeferredConfig::parse(&source)
+                            );
+                        }
+                        (Err(_), Err(_)) => {}
+                        (expected, actual) => {
+                            panic!("{source}: adapter={expected:?}, core={actual:?}")
+                        }
                     }
-                    (Err(_), Err(_)) => {}
-                    (expected, actual) => panic!("{source}: adapter={expected:?}, core={actual:?}"),
                 }
             }
         }
+    }
+}
+
+#[test]
+fn delayed_object_merge_evaluates_invalid_prior() {
+    let source = "x=1\nx += b\nx={a=1}";
+    assert!(hocon::parse(source).is_err());
+    assert!(DimensionalConfig::from_string(source).is_err());
+}
+
+#[test]
+fn optional_override_prior_keeps_field_order_reference_semantics() {
+    for source in [
+        "x={b=${?x.a}}\nx={a=1}\nx=${?Q8_DIFFERENTIAL_MISSING}",
+        "x={a=1}\nx={b=${?x.a}}\nx=${?Q8_DIFFERENTIAL_MISSING}",
+    ] {
+        let expected = hocon::parse(source).unwrap();
+        let actual = DimensionalConfig::from_string(source)
+            .unwrap()
+            .selector()
+            .get_config()
+            .unwrap();
+        assert_eq!(actual.get("x"), expected.get("x").map(convert), "{source}");
     }
 }
