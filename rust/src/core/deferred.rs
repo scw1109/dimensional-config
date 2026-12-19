@@ -8,6 +8,7 @@ use super::{Config, Error, Object, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+mod folding;
 mod resolver;
 
 /// One path segment and its source location.
@@ -252,35 +253,49 @@ impl Tree {
         }
     }
 
-    fn with_fallback(mut self, fallback: Tree) -> Tree {
-        for (key, lower) in fallback.fields {
-            if let Some((_, higher)) = self.fields.iter_mut().find(|(k, _)| k == &key) {
+    fn with_fallback(self, mut fallback: Tree) -> Tree {
+        for (key, higher) in self.fields {
+            let old_prior = self
+                .prior_values
+                .iter()
+                .find(|(k, _)| k == &key)
+                .map(|(_, v)| v.clone());
+            if let Some(index) = fallback.fields.iter().position(|(k, _)| k == &key) {
                 let barrier = self
                     .prior_values
                     .iter()
                     .find(|(k, _)| k == &key)
                     .is_some_and(|(_, v)| !matches!(v, Expression::Object(_)));
-                match (higher, &lower) {
+                match (higher, &fallback.fields[index].1) {
                     (Expression::Object(higher), Expression::Object(lower)) if !barrier => {
-                        *higher = higher.clone().with_fallback(lower.clone());
+                        let merged = higher.with_fallback(lower.clone());
+                        fallback.fields.remove(index);
+                        fallback
+                            .fields
+                            .push((key.clone(), Expression::Object(merged)));
                     }
-                    _ => {
-                        if !self.prior_values.iter().any(|(k, _)| k == &key) {
-                            self.prior_values.push((key.clone(), lower));
+                    (higher, lower) => {
+                        let lower = lower.clone();
+                        fallback.fields[index].1 = higher;
+                        if !fallback.prior_values.iter().any(|(k, _)| k == &key) {
+                            if let Some(prior) = folding::fold_or_skip_prior(
+                                &lower,
+                                std::slice::from_ref(&key),
+                                None,
+                            ) {
+                                fallback.prior_values.push((key.clone(), prior));
+                            }
                         }
                     }
                 }
             } else {
-                self.fields.push((key.clone(), lower));
-                if let Some((_, prior)) = fallback.prior_values.iter().find(|(k, _)| k == &key) {
-                    self.prior_values.push((key.clone(), prior.clone()));
-                }
-                if fallback.reset_keys.contains(&key) {
-                    self.reset_keys.insert(key);
-                }
+                fallback.fields.push((key.clone(), higher));
+            }
+            if let Some(prior) = old_prior {
+                put(&mut fallback.prior_values, key, prior);
             }
         }
-        self
+        fallback
     }
 }
 

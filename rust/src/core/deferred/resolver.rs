@@ -73,7 +73,11 @@ impl Resolver<'_> {
         field: &[String],
     ) -> Result<Option<Value>, Error> {
         if sub.known_absent {
-            return Ok(None);
+            return if sub.optional {
+                Ok(None)
+            } else {
+                Err(Error("required folded substitution is absent".into()))
+            };
         }
         let target: Vec<String> = sub
             .segments
@@ -110,10 +114,12 @@ impl Resolver<'_> {
             if target == field && !self.prior_active.contains(&target) {
                 if let Some((_, Some(prior), _)) = self.root.find(&target) {
                     let prior = prior.clone();
-                    self.prior_active.insert(target.clone());
-                    let value = self.expression(&prior, field);
-                    self.prior_active.remove(&target);
-                    return value;
+                    if !super::folding::contains_self_ref(&prior, &target, false) {
+                        self.prior_active.insert(target.clone());
+                        let value = self.expression(&prior, field);
+                        self.prior_active.remove(&target);
+                        return value;
+                    }
                 }
             }
             return if sub.optional {

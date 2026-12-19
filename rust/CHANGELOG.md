@@ -12,3 +12,5 @@
 - Add an experimental core-owned resolver for a subset of deferred expressions.
   It supports indexed environment lists and basic prefix self-references, but
   does not yet implement all assignment-history and fallback folding rules.
+- Add initial self-reference prior folding and preserve fallback prior ordering;
+  differential coverage remains incomplete and the legacy API is unchanged.
