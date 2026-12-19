@@ -42,6 +42,20 @@ values (see `vendor/hocon-parser/FORK.md`). Publishing requires a separately
 decided solution for that path dependency; package metadata alone does not make
 the crate publishable.
 
+### Migration from the earlier Rust API
+
+The top-level API now exposes `dimensional_config::Config` and
+`dimensional_config::core::Value` instead of HOCON parser types.
+`Config::get` and `get_list` return owned core values; the `value` field of a
+dimension leaf is `Option<Value>` and is `None` for an unresolved value.
+`Config::resolve()` no longer accepts parser-specific options.
+Use `Config::from_string_unresolved` when passing an unresolved config to
+`DimensionalConfig::from_config`. Error variants store messages, not parser
+error values. These are breaking changes.
+
+This API boundary does **not** yet complete the core migration: the top-level
+selection and resolution implementation still uses the HOCON backend internally.
+
 ### Experimental core API
 
 `dimensional_config::core` contains an ordered value tree, typed access using
@@ -51,7 +65,7 @@ key, while `config.get_string(&["server.host"])` accesses a literal dotted key.
 The HOCON adapter resolves during parsing, so this experimental API does not yet
 replace `DimensionalConfig::from_string_unresolved`: it cannot preserve
 substitutions or assignment history through selection. The existing top-level
-API still exposes HOCON types; migrating it is pending.
+API boundary no longer exposes HOCON types, but migrating its implementation is pending.
 `core::deferred` additionally contains an experimental owned representation of
 unresolved expressions and assignment history. It can select before resolving
 some configurations, but resolution still delegates to the HOCON adapter and

@@ -28,9 +28,40 @@ pub enum Value {
     Object(Object),
 }
 
+impl Value {
+    /// Return the contained string, without scalar coercion.
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::String(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Return whether this is null.
+    pub fn is_null(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+
+    /// Return the contained object.
+    pub fn as_object(&self) -> Option<&Object> {
+        match self {
+            Self::Object(object) => Some(object),
+            _ => None,
+        }
+    }
+}
+
 /// An insertion-ordered mapping of literal keys to values.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Object(Vec<(String, Value)>);
+
+impl std::ops::Index<&str> for Object {
+    type Output = Value;
+
+    fn index(&self, key: &str) -> &Self::Output {
+        self.get(key).expect("object key not found")
+    }
+}
 
 impl Object {
     /// Create an empty object.

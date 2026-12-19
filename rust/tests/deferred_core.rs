@@ -1,28 +1,6 @@
 use dimensional_config::core::deferred::{DeferredConfig, Expression};
 use std::collections::HashMap;
 
-fn from_legacy(value: &hocon::HoconValue) -> dimensional_config::core::Value {
-    use dimensional_config::core::{Object, Value};
-    match value {
-        hocon::HoconValue::Object(map) => {
-            let mut object = Object::new();
-            for (key, value) in map {
-                object.insert(key.clone(), from_legacy(value));
-            }
-            Value::Object(object)
-        }
-        hocon::HoconValue::Array(values) => Value::Array(values.iter().map(from_legacy).collect()),
-        hocon::HoconValue::Scalar(value) => match value.value_type {
-            hocon::ScalarType::Null => Value::Null,
-            hocon::ScalarType::Boolean => Value::Bool(value.raw.parse().unwrap()),
-            hocon::ScalarType::Number => Value::Number(value.raw.clone()),
-            hocon::ScalarType::String => Value::String(value.raw.clone()),
-            _ => panic!("unknown scalar type"),
-        },
-        _ => panic!("unresolved value"),
-    }
-}
-
 #[test]
 fn selection_precedes_resolution_on_owned_tree() {
     let config = DeferredConfig::parse(
@@ -295,11 +273,7 @@ fn selected_history_matches_legacy_cases() {
         let core = core.resolve_core_with_env(&HashMap::new());
         match (core, legacy) {
             (Ok(core), Ok(legacy)) => {
-                assert_eq!(
-                    core.get(&["x"]),
-                    Some(&from_legacy(legacy.get("x").unwrap())),
-                    "{source}"
-                );
+                assert_eq!(core.get(&["x"]), legacy.get("x").as_ref(), "{source}");
             }
             (Err(_), Err(_)) => {}
             (core, legacy) => panic!("different success for {source}: {core:?} vs {legacy:?}"),
@@ -339,7 +313,7 @@ fn deferred_core_selects_java_fixture_for_all_standard_cases() {
         for key in ["debug", "production", "key-k1"] {
             assert_eq!(
                 result.get(&[key]),
-                Some(&from_legacy(legacy_result.get(key).unwrap())),
+                legacy_result.get(key).as_ref(),
                 "{environment} {network} {key}"
             );
         }
@@ -579,4 +553,49 @@ fn owned_builder_properties_followed_by_assignment_matches_adapter() {
         .resolve()
         .unwrap();
     assert_eq!(core, adapter);
+}
+
+#[test]
+fn owned_pipeline_matches_public_selection_for_all_simple_cases() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/simple-dimensional-config.conf");
+    let core = DeferredConfig::parse_file_owned(&path).unwrap();
+    let public = dimensional_config::DimensionalConfig::from_file_unresolved(&path).unwrap();
+    let cases = [
+        (Some("production"), Some("west"), Some("external")),
+        (Some("production"), Some("east"), Some("internal")),
+        (Some("stage"), Some("east"), Some("internal")),
+        (Some("production"), Some("west"), None),
+        (Some("stage"), Some("west"), None),
+        (None, Some("west"), Some("external")),
+        (Some("production"), None, None),
+        (None, Some("east"), None),
+        (None, None, Some("external")),
+        (None, None, None),
+    ];
+    for (environment, cluster, network) in cases {
+        let mut values = HashMap::new();
+        let mut selector = public.selector();
+        for (key, value) in [
+            ("environment", environment),
+            ("cluster", cluster),
+            ("network", network),
+        ] {
+            if let Some(value) = value {
+                values.insert(key.to_owned(), value.to_owned());
+                selector.set(key, value);
+            }
+        }
+        let actual = core.select(&values).unwrap().resolve_core().unwrap();
+        let expected = selector.get_config().unwrap();
+        for key in expected.keys() {
+            let path = format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""));
+            assert_eq!(
+                actual.get(&[key]),
+                expected.get(&path).as_ref(),
+                "{environment:?} {cluster:?} {network:?}: {key}"
+            );
+        }
+        assert_eq!(actual.root().iter().count(), expected.keys().len());
+    }
 }

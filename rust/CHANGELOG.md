@@ -4,8 +4,12 @@
 
 - Add an experimental ordered core value tree, typed literal-path access,
   HOCON adapter, and resolved-tree dimensional selector.
-- The original top-level API remains unchanged for now; the core API is not a
-  complete migration of the existing API.
+- The top-level API now uses crate-owned `Config` and `core::Value` types, and
+  error variants contain messages rather than parser error types. `get` and
+  `get_list` return owned values, leaf values are optional while unresolved,
+  and `resolve` no longer takes parser-specific options. This is breaking.
+- Top-level selection and resolution still use the HOCON backend internally;
+  the owned core pipeline is not yet a complete replacement.
 - Add an experimental deferred tree that captures substitutions, assignment
   history, and reset markers from the HOCON adapter; its selector and resolver
   bridge are incomplete and do not yet replace the existing API.
@@ -13,7 +17,7 @@
   It supports indexed environment lists and basic prefix self-references, but
   does not yet implement all assignment-history and fallback folding rules.
 - Add initial self-reference prior folding and preserve fallback prior ordering;
-  differential coverage remains incomplete and the legacy API is unchanged.
+  differential coverage remains incomplete.
 - Splice eligible concatenation history, bound folded-history depth, and
   resolve basic nested object self-reference chains. Included-object building
   still uses the adapter, and full core resolution parity remains unverified.
