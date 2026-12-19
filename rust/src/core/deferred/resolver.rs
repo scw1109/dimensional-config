@@ -1,11 +1,12 @@
 //! Experimental core-owned substitution resolution.
 use super::{Error, Expression, Object, Substitution, Tree, Value};
 use crate::core::Config;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-pub(super) fn resolve(root: &Tree) -> Result<Config, Error> {
+pub(super) fn resolve(root: &Tree, env: &HashMap<String, String>) -> Result<Config, Error> {
     let mut resolver = Resolver {
         root,
+        env,
         active: HashSet::new(),
         prior_active: HashSet::new(),
     };
@@ -14,6 +15,7 @@ pub(super) fn resolve(root: &Tree) -> Result<Config, Error> {
 
 struct Resolver<'a> {
     root: &'a Tree,
+    env: &'a HashMap<String, String>,
     active: HashSet<Vec<String>>,
     prior_active: HashSet<Vec<String>>,
 }
@@ -81,6 +83,29 @@ impl Resolver<'_> {
         if target.is_empty() {
             return Err(Error("empty substitution path".into()));
         }
+        if target.len() > field.len()
+            && target.starts_with(field)
+            && self.active.contains(field)
+            && !self.prior_active.contains(field)
+        {
+            if let Some((_, Some(prior), _)) = self.root.find(field) {
+                let prior = prior.clone();
+                self.prior_active.insert(field.to_vec());
+                let resolved = self.expression(&prior, field);
+                self.prior_active.remove(field);
+                let mut value = resolved?;
+                for segment in &target[field.len()..] {
+                    value = match value {
+                        Some(Value::Object(object)) => object.get(segment).cloned(),
+                        _ => None,
+                    };
+                }
+                if value.is_some() || sub.optional {
+                    return Ok(value);
+                }
+                return Err(Error(format!("unresolved prior substitution: {target:?}")));
+            }
+        }
         if self.active.contains(&target) {
             if target == field && !self.prior_active.contains(&target) {
                 if let Some((_, Some(prior), _)) = self.root.find(&target) {
@@ -106,14 +131,23 @@ impl Resolver<'_> {
             self.active.remove(&target);
             return resolved;
         }
-        if sub.list_suffix {
-            return Err(Error(
-                "environment list substitution is not supported by the core resolver".into(),
-            ));
-        }
         let name = target.join(".");
-        if let Ok(value) = std::env::var(&name) {
-            return Ok(Some(Value::String(value)));
+        let mut candidates = vec![name.clone()];
+        if sub.prefix_len > 0 && sub.prefix_len < target.len() {
+            candidates.push(target[sub.prefix_len..].join("."));
+        }
+        for candidate in candidates {
+            if sub.list_suffix {
+                let mut values = Vec::new();
+                while let Some(value) = self.env.get(&format!("{candidate}_{}", values.len())) {
+                    values.push(Value::String(value.clone()));
+                }
+                if !values.is_empty() {
+                    return Ok(Some(Value::Array(values)));
+                }
+            } else if let Some(value) = self.env.get(&candidate) {
+                return Ok(Some(Value::String(value.clone())));
+            }
         }
         if sub.optional {
             Ok(None)
@@ -171,12 +205,25 @@ fn concatenate(values: Vec<(Value, bool)>) -> Result<Option<Value>, Error> {
                 Value::Array(left)
             }
             (Value::Object(left), Value::Object(right)) => {
-                Value::Object(right.with_fallback(&left))
+                Value::Object(merge_objects(left, &right))
             }
             _ => return Err(Error("incompatible concatenation types".into())),
         };
     }
     Ok(Some(result))
+}
+
+fn merge_objects(mut left: Object, right: &Object) -> Object {
+    for (key, value) in right.iter() {
+        let merged = match (left.get(key), value) {
+            (Some(Value::Object(old)), Value::Object(new)) => {
+                Value::Object(merge_objects(old.clone(), new))
+            }
+            _ => value.clone(),
+        };
+        left.insert(key.to_owned(), merged);
+    }
+    left
 }
 
 fn numeric_object(object: &Object) -> Option<Vec<Value>> {

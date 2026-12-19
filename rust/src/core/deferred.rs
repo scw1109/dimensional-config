@@ -1,7 +1,8 @@
 //! Lossless deferred HOCON tree extraction.
 //!
-//! Parsing and final resolution still use the HOCON adapter. The intervening
-//! tree is owned by this crate and does not expose parser types.
+//! Parsing and the compatibility resolver use the HOCON adapter. The intervening
+//! tree is owned by this crate and does not expose parser types; the separate
+//! core resolver is experimental and does not yet provide full compatibility.
 
 use super::{Config, Error, Object, Value};
 use std::collections::{HashMap, HashSet};
@@ -87,7 +88,15 @@ impl DeferredConfig {
     /// This currently implements a subset of HOCON resolution and does not
     /// replace the adapter resolver for general configurations.
     pub fn resolve_core(&self) -> Result<Config, Error> {
-        resolver::resolve(&self.root)
+        let env = std::env::vars_os()
+            .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+            .collect();
+        resolver::resolve(&self.root, &env)
+    }
+
+    /// Resolve with an explicit environment map rather than the process environment.
+    pub fn resolve_core_with_env(&self, env: &HashMap<String, String>) -> Result<Config, Error> {
+        resolver::resolve(&self.root, env)
     }
 
     /// Parse HOCON without resolving substitutions.

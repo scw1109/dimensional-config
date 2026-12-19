@@ -10,3 +10,5 @@
   history, and reset markers from the HOCON adapter; its selector and resolver
   bridge are incomplete and do not yet replace the existing API.
 - Add an experimental core-owned resolver for a subset of deferred expressions.
+  It supports indexed environment lists and basic prefix self-references, but
+  does not yet implement all assignment-history and fallback folding rules.

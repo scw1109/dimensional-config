@@ -1,6 +1,28 @@
 use dimensional_config::core::deferred::{DeferredConfig, Expression};
 use std::collections::HashMap;
 
+fn from_legacy(value: &hocon::HoconValue) -> dimensional_config::core::Value {
+    use dimensional_config::core::{Object, Value};
+    match value {
+        hocon::HoconValue::Object(map) => {
+            let mut object = Object::new();
+            for (key, value) in map {
+                object.insert(key.clone(), from_legacy(value));
+            }
+            Value::Object(object)
+        }
+        hocon::HoconValue::Array(values) => Value::Array(values.iter().map(from_legacy).collect()),
+        hocon::HoconValue::Scalar(value) => match value.value_type {
+            hocon::ScalarType::Null => Value::Null,
+            hocon::ScalarType::Boolean => Value::Bool(value.raw.parse().unwrap()),
+            hocon::ScalarType::Number => Value::Number(value.raw.clone()),
+            hocon::ScalarType::String => Value::String(value.raw.clone()),
+            _ => panic!("unknown scalar type"),
+        },
+        _ => panic!("unresolved value"),
+    }
+}
+
 #[test]
 fn selection_precedes_resolution_on_owned_tree() {
     let config = DeferredConfig::parse(
@@ -182,8 +204,139 @@ fn core_resolver_numeric_object_array_concat_matches_adapter() {
 }
 
 #[test]
-fn core_resolver_does_not_yet_handle_optional_environment_lists() {
+fn core_resolver_optional_environment_lists_match_adapter_when_missing() {
     let config = DeferredConfig::parse("x=${?Q8_UNLIKELY_ENV_LIST[]}").unwrap();
-    assert!(config.resolve().is_ok());
-    assert!(config.resolve_core().is_err());
+    assert_eq!(config.resolve().unwrap(), config.resolve_core().unwrap());
+}
+
+#[test]
+fn core_resolver_environment_list_is_indexed_and_stops_at_gap() {
+    let config = DeferredConfig::parse("x=${Q8_LIST[]}\ny=${?MISSING[]}").unwrap();
+    let env = HashMap::from([
+        ("Q8_LIST".into(), "ignored".into()),
+        ("Q8_LIST_0".into(), "".into()),
+        ("Q8_LIST_1".into(), "one".into()),
+        ("Q8_LIST_3".into(), "ignored".into()),
+    ]);
+    let result = config.resolve_core_with_env(&env).unwrap();
+    assert_eq!(
+        result.get(&["x"]),
+        Some(&dimensional_config::core::Value::Array(vec![
+            dimensional_config::core::Value::String("".into()),
+            dimensional_config::core::Value::String("one".into()),
+        ]))
+    );
+    assert!(result.get(&["y"]).is_none());
+    assert!(DeferredConfig::parse("x=${Q8_LIST[]}")
+        .unwrap()
+        .resolve_core_with_env(&HashMap::from([(
+            "Q8_LIST".into(),
+            "scalar is not a list".into()
+        ),]))
+        .is_err());
+}
+
+#[test]
+fn history_and_fallback_cases_match_adapter() {
+    let cases = [
+        ("x=base\nx=${x}suffix", "x"),
+        ("x=[a]\nx += b\nx += c", "x"),
+        ("x=[a]\nx=[b]\nx += c", "x"),
+        ("x={a=1}\nx=${x} {b=2}", "x"),
+        ("x=${?x}foo", "x"),
+    ];
+    for (source, key) in cases {
+        let config = DeferredConfig::parse(source).unwrap();
+        assert_eq!(
+            config
+                .resolve_core_with_env(&HashMap::new())
+                .unwrap()
+                .get(&[key]),
+            config.resolve().unwrap().get(&[key]),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn selected_history_matches_legacy_cases() {
+    let cases = [
+        ("x=[base]", "x += selected"),
+        ("x += base", "x += selected"),
+        ("x=[old]\nx=[base]", "x += selected"),
+        ("x=base", "x=${?x}selected"),
+        ("x={a=1}", "x=${?x} {b=2}"),
+    ];
+    for (base, selected) in cases {
+        let source = format!(
+            "dimensions {{ dimension-keys=[env], available-dimensions {{ env=[dev] }} }}\n{base}\n\"dimension:env=dev\" {{ {selected} }}"
+        );
+        let core = DeferredConfig::parse(&source)
+            .unwrap()
+            .select(&HashMap::from([("env".into(), "dev".into())]))
+            .unwrap();
+        let legacy =
+            dimensional_config::DimensionalConfig::from_string_unresolved(&source).unwrap();
+        let legacy = legacy.selector().set("env", "dev").get_config();
+        let core = core.resolve_core_with_env(&HashMap::new());
+        match (core, legacy) {
+            (Ok(core), Ok(legacy)) => {
+                assert_eq!(
+                    core.get(&["x"]),
+                    Some(&from_legacy(legacy.get("x").unwrap())),
+                    "{source}"
+                );
+            }
+            (Err(_), Err(_)) => {}
+            (core, legacy) => panic!("different success for {source}: {core:?} vs {legacy:?}"),
+        }
+    }
+}
+
+#[test]
+fn prefix_self_reference_uses_prior_object() {
+    let config = DeferredConfig::parse("x={a=1}\nx=${x.a}").unwrap();
+    assert_eq!(
+        config.resolve().unwrap(),
+        config.resolve_core_with_env(&HashMap::new()).unwrap()
+    );
+}
+
+#[test]
+fn deferred_core_selects_java_fixture_for_all_standard_cases() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/simple-dimensional-config.conf");
+    let core = DeferredConfig::parse_file(&path).unwrap();
+    let legacy = dimensional_config::DimensionalConfig::from_file_unresolved(&path).unwrap();
+    for (environment, network) in [("stage", "internal"), ("production", "external")] {
+        let values = HashMap::from([
+            ("environment".into(), environment.into()),
+            ("network".into(), network.into()),
+            ("cluster".into(), "east".into()),
+        ]);
+        let result = core.select(&values).unwrap().resolve_core().unwrap();
+        let legacy_result = legacy
+            .selector()
+            .set("environment", environment)
+            .set("network", network)
+            .set("cluster", "east")
+            .get_config()
+            .unwrap();
+        for key in ["debug", "production", "key-k1"] {
+            assert_eq!(
+                result.get(&[key]),
+                Some(&from_legacy(legacy_result.get(key).unwrap())),
+                "{environment} {network} {key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mandatory_reference_to_absent_optional_matches_adapter() {
+    let config = DeferredConfig::parse("a=${?Q8_UNLIKELY_VALUE}\nx=${a}").unwrap();
+    assert_eq!(
+        config.resolve().unwrap(),
+        config.resolve_core_with_env(&HashMap::new()).unwrap()
+    );
 }
