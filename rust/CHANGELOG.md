@@ -14,3 +14,5 @@
   does not yet implement all assignment-history and fallback folding rules.
 - Add initial self-reference prior folding and preserve fallback prior ordering;
   differential coverage remains incomplete and the legacy API is unchanged.
+- Splice eligible concatenation history and resolve basic nested object
+  self-reference chains; explicit depth protection remains outstanding.

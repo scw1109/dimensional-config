@@ -135,15 +135,48 @@ fn fold(
             separators,
             line,
             column,
-        } => Some(Expression::Concat {
-            nodes: nodes
-                .iter()
-                .map(|node| fold(node, key, old, allow_prefix))
-                .collect::<Option<_>>()?,
-            separators: separators.clone(),
-            line: *line,
-            column: *column,
-        }),
+        } => {
+            if let (
+                Some(Expression::Substitution(first)),
+                Some(Expression::Concat {
+                    nodes: old_nodes,
+                    separators: old_separators,
+                    ..
+                }),
+            ) = (nodes.first(), old)
+            {
+                if target(first, key, false) && splice_keeps_mode(old_nodes, &nodes[1..]) {
+                    let mut combined = old_nodes.clone();
+                    combined.extend(
+                        nodes[1..]
+                            .iter()
+                            .map(|node| fold(node, key, old, allow_prefix))
+                            .collect::<Option<Vec<_>>>()?,
+                    );
+                    let mut flags = (0..old_nodes.len())
+                        .map(|i| old_separators.get(i).copied().unwrap_or(false))
+                        .collect::<Vec<_>>();
+                    flags.extend(
+                        (1..nodes.len()).map(|i| separators.get(i).copied().unwrap_or(false)),
+                    );
+                    return Some(Expression::Concat {
+                        nodes: combined,
+                        separators: flags,
+                        line: *line,
+                        column: *column,
+                    });
+                }
+            }
+            Some(Expression::Concat {
+                nodes: nodes
+                    .iter()
+                    .map(|node| fold(node, key, old, allow_prefix))
+                    .collect::<Option<_>>()?,
+                separators: separators.clone(),
+                line: *line,
+                column: *column,
+            })
+        }
         Expression::Array(nodes) => Some(Expression::Array(
             nodes
                 .iter()
@@ -159,6 +192,22 @@ fn fold(
         }
         _ => Some(value.clone()),
     }
+}
+
+fn splice_keeps_mode(replacement: &[Expression], rest: &[Expression]) -> bool {
+    replacement.iter().any(|node| {
+        matches!(
+            node,
+            Expression::Array(_)
+                | Expression::Object(_)
+                | Expression::Value(Value::Array(_) | Value::Object(_))
+        )
+    }) || rest.iter().all(|node| {
+        matches!(
+            node,
+            Expression::Value(Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_))
+        )
+    })
 }
 
 #[cfg(test)]
@@ -211,6 +260,55 @@ mod tests {
         assert_eq!(
             fold_or_skip_prior(&expression, &key, None),
             Some(expression)
+        );
+    }
+
+    #[test]
+    fn append_chain_splices_without_nesting() {
+        let key = vec!["x".into()];
+        let piece = Expression::Concat {
+            nodes: vec![
+                substitution(&["x"], true),
+                Expression::Value(Value::Array(vec![Value::String("v".into())])),
+            ],
+            separators: vec![false, false],
+            line: 1,
+            column: 1,
+        };
+        let mut prior = fold_or_skip_prior(&piece, &key, None).unwrap();
+        for _ in 0..100 {
+            prior = fold_or_skip_prior(&piece, &key, Some(&prior)).unwrap();
+        }
+        assert!(
+            matches!(prior, Expression::Concat { nodes, .. } if nodes.len() == 102 && !nodes.iter().any(|node| matches!(node, Expression::Concat { .. })))
+        );
+    }
+
+    #[test]
+    fn mixed_concat_is_not_spliced_when_separator_mode_changes() {
+        let key = vec!["x".into()];
+        let old = Expression::Concat {
+            nodes: vec![
+                substitution(&["missing"], true),
+                Expression::Value(Value::String(" ".into())),
+                substitution(&["other"], true),
+            ],
+            separators: vec![false, true, false],
+            line: 1,
+            column: 1,
+        };
+        let next = Expression::Concat {
+            nodes: vec![
+                substitution(&["x"], true),
+                Expression::Value(Value::Array(vec![Value::Number("1".into())])),
+            ],
+            separators: vec![false, false],
+            line: 1,
+            column: 1,
+        };
+        assert!(
+            matches!(fold_or_skip_prior(&next, &key, Some(&old)).unwrap(),
+            Expression::Concat { nodes, .. } if matches!(&nodes[0], Expression::Concat { .. }))
         );
     }
 

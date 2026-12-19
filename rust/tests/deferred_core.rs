@@ -259,6 +259,20 @@ fn history_and_fallback_cases_match_adapter() {
 }
 
 #[test]
+fn nested_self_reference_chains_match_adapter() {
+    let array = DeferredConfig::parse("x=[a]\nx=[${x},b]\nx=[${x},c]").unwrap();
+    assert_eq!(
+        array.resolve().unwrap(),
+        array.resolve_core_with_env(&HashMap::new()).unwrap()
+    );
+    let object = DeferredConfig::parse("x={a=1}\nx={history=${x}}\nx={history=${x}}").unwrap();
+    assert_eq!(
+        object.resolve().unwrap(),
+        object.resolve_core_with_env(&HashMap::new()).unwrap()
+    );
+}
+
+#[test]
 fn selected_history_matches_legacy_cases() {
     let cases = [
         ("x=[base]", "x += selected"),

@@ -111,7 +111,7 @@ impl Resolver<'_> {
             }
         }
         if self.active.contains(&target) {
-            if target == field && !self.prior_active.contains(&target) {
+            if field.starts_with(&target) && !self.prior_active.contains(&target) {
                 if let Some((_, Some(prior), _)) = self.root.find(&target) {
                     let prior = prior.clone();
                     if !super::folding::contains_self_ref(&prior, &target, false) {
