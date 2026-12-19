@@ -392,3 +392,66 @@ fn differential_additional_reference_cases() {
         }
     }
 }
+
+#[test]
+fn owned_assignment_builder_preserves_history_and_nested_fields() {
+    use dimensional_config::core::deferred::Expression;
+    let mut config = DeferredConfig::parse("a { x=one }").unwrap();
+    let fragment = DeferredConfig::parse("a.x=${a.x}two").unwrap();
+    let Expression::Object(inner) = &fragment.root.fields[0].1 else {
+        panic!("object expected")
+    };
+    config
+        .assign(&["a".into(), "x".into()], inner.fields[0].1.clone())
+        .unwrap();
+    let expected = DeferredConfig::parse("a { x=one }\na.x=${a.x}two").unwrap();
+    assert_eq!(
+        config.resolve_core_with_env(&HashMap::new()).unwrap(),
+        expected.resolve().unwrap()
+    );
+}
+
+#[test]
+fn owned_assignment_builder_matches_parser_for_nested_rewrites() {
+    use dimensional_config::core::deferred::Expression;
+    let cases = [
+        ("a {x=one}", "a.x=${a.x}two", "a.x=three"),
+        ("a {x=one}", "a.x=${a.x}two", "a=${a}"),
+    ];
+    for (first, second, third) in cases {
+        let mut config = DeferredConfig::parse(first).unwrap();
+        let fragment = DeferredConfig::parse(second).unwrap();
+        let Expression::Object(inner) = &fragment.root.fields[0].1 else {
+            panic!("object expected")
+        };
+        config
+            .assign(&["a".into(), "x".into()], inner.fields[0].1.clone())
+            .unwrap();
+        let fragment = DeferredConfig::parse(third).unwrap();
+        let (path, value) = match &fragment.root.fields[0].1 {
+            Expression::Object(inner) => (vec!["a".into(), "x".into()], inner.fields[0].1.clone()),
+            value => (vec!["a".into()], value.clone()),
+        };
+        config.assign(&path, value).unwrap();
+        let expected = DeferredConfig::parse(&format!("{first}\n{second}\n{third}")).unwrap();
+        assert_eq!(
+            config.resolve_core_with_env(&HashMap::new()).unwrap(),
+            expected.resolve().unwrap(),
+            "{first}; {second}; {third}"
+        );
+    }
+}
+
+#[test]
+fn failed_owned_assignment_is_transactional() {
+    use dimensional_config::core::deferred::Expression;
+    let mut config = DeferredConfig::parse("a=one").unwrap();
+    let before = config.clone();
+    assert!(config
+        .assign(
+            &[],
+            Expression::Value(dimensional_config::core::Value::Null)
+        )
+        .is_err());
+    assert_eq!(config, before);
+}

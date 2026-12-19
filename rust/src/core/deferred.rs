@@ -84,6 +84,21 @@ pub struct DeferredConfig {
 }
 
 impl DeferredConfig {
+    /// Apply an assignment to an owned deferred tree.
+    ///
+    /// This experimental builder accepts literal path segments and an already
+    /// constructed expression. Include expansion is not yet routed through it.
+    /// On error the original tree is left unchanged.
+    pub fn assign(&mut self, path: &[String], value: Expression) -> Result<(), Error> {
+        if path.is_empty() {
+            return Err(Error("assignment path is empty".into()));
+        }
+        let mut root = self.root.clone();
+        root.assign_at(path, &[], value)?;
+        self.root = root;
+        Ok(())
+    }
+
     /// Resolve directly on the owned tree using the experimental core resolver.
     ///
     /// This currently implements a subset of HOCON resolution and does not
@@ -179,6 +194,76 @@ impl DeferredConfig {
 }
 
 impl Tree {
+    fn assign_at(
+        &mut self,
+        path: &[String],
+        prefix: &[String],
+        value: Expression,
+    ) -> Result<(), Error> {
+        let (key, tail) = path
+            .split_first()
+            .ok_or_else(|| Error("assignment path is empty".into()))?;
+        let mut full = prefix.to_vec();
+        full.push(key.clone());
+        if !tail.is_empty() {
+            let index = match self.fields.iter().position(|(name, _)| name == key) {
+                Some(index) => index,
+                None => {
+                    self.fields
+                        .push((key.clone(), Expression::Object(Tree::default())));
+                    self.fields.len() - 1
+                }
+            };
+            if !matches!(self.fields[index].1, Expression::Object(_)) {
+                self.fields[index].1 = Expression::Object(Tree::default());
+            }
+            if let Expression::Object(child) = &mut self.fields[index].1 {
+                child.assign_at(tail, &full, value)?;
+            }
+            return Ok(());
+        }
+        let existing = self
+            .fields
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone());
+        let previous = self
+            .prior_values
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone());
+        if !folding::contains_self_ref(&value, &full, true) {
+            self.reset_keys.insert(key.clone());
+        }
+        if let Some(existing) = &existing {
+            let nested = match (existing, &value) {
+                (Expression::Object(old), Expression::Object(new)) => new
+                    .fields
+                    .iter()
+                    .all(|(name, _)| old.fields.iter().any(|(old, _)| old == name)),
+                (Expression::Object(_), _) => true,
+                _ => false,
+            };
+            let prior = if nested {
+                folding::fold_nested_self_refs(existing, &full)
+            } else {
+                existing.clone()
+            };
+            if let Some(prior) = folding::fold_or_skip_prior(&prior, &full, previous.as_ref())? {
+                put(&mut self.prior_values, key.clone(), prior);
+            }
+        }
+        if let (Some(Expression::Object(mut old)), Expression::Object(new)) = (existing, &value) {
+            for (child, value) in &new.fields {
+                old.assign_at(std::slice::from_ref(child), &full, value.clone())?;
+            }
+            put(&mut self.fields, key.clone(), Expression::Object(old));
+        } else {
+            put(&mut self.fields, key.clone(), value);
+        }
+        Ok(())
+    }
+
     fn remove(&mut self, path: &[String]) {
         if let Some((key, rest)) = path.split_first() {
             if rest.is_empty() {

@@ -19,3 +19,5 @@
   still uses the adapter, and full core resolution parity remains unverified.
 - Preserve earlier objects for absent optional prefix references, and look up
   fields in the final object expression before falling back to prior history.
+- Add an experimental owned assignment operation that applies nested history
+  folding. Parsing and includes still use the adapter's builder.

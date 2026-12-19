@@ -59,6 +59,9 @@ fallback-history folding is incomplete; do not use it as a replacement for the
 existing unresolved selector yet. An additional `resolve_core` method is an
 experimental core-owned resolver for a subset of substitutions and
 concatenations; it does not yet cover all HOCON resolution semantics.
+`DeferredConfig::assign` is an experimental core assignment operation with
+nested history folding, but parsing and include expansion still use the adapter's
+builder, and assignment/include parity is not established.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml

@@ -143,9 +143,6 @@ fn merge_prior_layers(base: &Tree, top: &Tree) -> Tree {
     result
 }
 
-// Included-object merging is still performed by the HOCON adapter. Keep this
-// owned-tree equivalent available for the future core assignment builder.
-#[allow(dead_code)]
 pub(super) fn fold_nested_self_refs(value: &Expression, prefix: &[String]) -> Expression {
     let Expression::Object(tree) = value else {
         return value.clone();
