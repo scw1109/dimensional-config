@@ -48,7 +48,8 @@ jobs:
           name: rust-coverage
           path: lcov.info
   python:
-    runs-on: ubuntu-latest
+    # Python 3.8 is not available in setup-python's Ubuntu 26.04 builds.
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
