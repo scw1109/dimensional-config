@@ -227,9 +227,10 @@ impl Tree {
                 .iter()
                 .find(|(name, _)| name == &key)
                 .map(|(_, value)| value.clone());
-            if let (Some(Expression::Object(old)), Expression::Object(new)) = (&existing, &incoming)
-            {
-                let mut old = old.clone();
+            if let (Some(mut old), Some(new)) = (
+                existing.as_ref().and_then(object_tree),
+                object_tree(&incoming),
+            ) {
                 if let Some(prior) = folding::fold_or_skip_prior(
                     existing.as_ref().expect("object present"),
                     &full,
@@ -241,7 +242,7 @@ impl Tree {
                         folding::fold_nested_self_refs(&prior, &full),
                     );
                 }
-                old.merge_include(new.clone(), &full)?;
+                old.merge_include(new, &full)?;
                 put(&mut self.fields, key, Expression::Object(old));
                 continue;
             }
@@ -292,7 +293,8 @@ impl Tree {
                 }
             };
             if !matches!(self.fields[index].1, Expression::Object(_)) {
-                self.fields[index].1 = Expression::Object(Tree::default());
+                self.fields[index].1 =
+                    Expression::Object(object_tree(&self.fields[index].1).unwrap_or_default());
             }
             if let Expression::Object(child) = &mut self.fields[index].1 {
                 child.assign_at(tail, &full, value)?;
@@ -330,7 +332,9 @@ impl Tree {
                 put(&mut self.prior_values, key.clone(), prior);
             }
         }
-        if let (Some(Expression::Object(mut old)), Expression::Object(new)) = (existing, &value) {
+        if let (Some(mut old), Expression::Object(new)) =
+            (existing.as_ref().and_then(object_tree), &value)
+        {
             for (child, value) in &new.fields {
                 old.assign_at(std::slice::from_ref(child), &full, value.clone())?;
             }
@@ -458,6 +462,20 @@ impl Tree {
             }
         }
         Ok(fallback)
+    }
+}
+
+fn object_tree(value: &Expression) -> Option<Tree> {
+    match value {
+        Expression::Object(tree) => Some(tree.clone()),
+        Expression::Value(Value::Object(object)) => Some(Tree {
+            fields: object
+                .iter()
+                .map(|(key, value)| (key.to_owned(), Expression::Value(value.clone())))
+                .collect(),
+            ..Tree::default()
+        }),
+        _ => None,
     }
 }
 

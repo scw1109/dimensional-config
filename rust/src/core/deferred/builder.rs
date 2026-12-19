@@ -29,6 +29,24 @@ impl Builder {
             return Err(Error(format!("include cycle: {}", path.display())));
         }
         let text = std::fs::read_to_string(&path).map_err(|e| Error(e.to_string()))?;
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "properties")
+        {
+            let parsed = hocon::properties_to_hocon(&text).map_err(Error)?;
+            let Value::Object(root) = super::super::convert_value(&parsed)? else {
+                return Err(Error("properties root must be an object".into()));
+            };
+            return Ok(DeferredConfig {
+                root: Tree {
+                    fields: root
+                        .iter()
+                        .map(|(key, value)| (key.to_owned(), Expression::Value(value.clone())))
+                        .collect(),
+                    ..Tree::default()
+                },
+            });
+        }
         self.stack.push(path.clone());
         let result = self.text(&text, path.parent(), prefix, include_prefix);
         self.stack.pop();
@@ -87,11 +105,6 @@ impl Builder {
                 for candidate in candidates {
                     if candidate.exists() {
                         found = true;
-                        if candidate.extension().is_some_and(|ext| ext == "properties") {
-                            return Err(Error(
-                                "properties includes are not supported by the owned builder".into(),
-                            ));
-                        }
                         let included = self.file(&candidate, prefix, prefix)?;
                         config.root.merge_include(included.root, prefix)?;
                     }

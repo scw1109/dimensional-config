@@ -176,6 +176,9 @@ pub mod serde;
 pub use config::{Config, Period};
 pub use error::{ConfigError, HoconError, NotResolvedError, ParseError, ResolveError};
 pub use options::{ParseOptions, ResolveOptions};
+/// Internal adapter hook for parsing Java properties includes.
+#[doc(hidden)]
+pub use properties::properties_to_hocon;
 pub use value::{HoconValue, ScalarType, ScalarValue};
 pub use value_factory::empty;
 

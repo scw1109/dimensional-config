@@ -21,6 +21,6 @@
   fields in the final object expression before falling back to prior history.
 - Add an experimental owned assignment operation that applies nested history
   folding.
-- Add experimental AST-to-owned-tree parsing and include merging. Properties
-  includes and complete compatibility remain unsupported; the established
-  constructors continue to use the adapter's builder.
+- Add experimental AST-to-owned-tree parsing and include merging, including
+  properties includes via the adapter. Complete compatibility remains
+  unsupported; the established constructors continue to use the adapter's builder.

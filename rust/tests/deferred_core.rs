@@ -535,3 +535,48 @@ fn owned_hocon_builder_loads_servant_include_fixture() {
         adapter.select(&selection).unwrap().resolve().unwrap()
     );
 }
+
+#[test]
+fn owned_builder_properties_include_matches_adapter() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/owned-properties-root.conf");
+    let core = DeferredConfig::parse_file_owned(&path)
+        .unwrap()
+        .resolve_core()
+        .unwrap();
+    let adapter = DeferredConfig::parse_file(&path)
+        .unwrap()
+        .resolve()
+        .unwrap();
+    assert_eq!(core, adapter);
+}
+
+#[test]
+fn owned_builder_extensionless_include_order_matches_adapter() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/owned-multi-root.conf");
+    let core = DeferredConfig::parse_file_owned(&path)
+        .unwrap()
+        .resolve_core()
+        .unwrap();
+    let adapter = DeferredConfig::parse_file(&path)
+        .unwrap()
+        .resolve()
+        .unwrap();
+    assert_eq!(core, adapter);
+}
+
+#[test]
+fn owned_builder_properties_followed_by_assignment_matches_adapter() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/owned-properties-after.conf");
+    let core = DeferredConfig::parse_file_owned(&path)
+        .unwrap()
+        .resolve_core()
+        .unwrap();
+    let adapter = DeferredConfig::parse_file(&path)
+        .unwrap()
+        .resolve()
+        .unwrap();
+    assert_eq!(core, adapter);
+}
