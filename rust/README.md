@@ -53,8 +53,13 @@ Use `Config::from_string_unresolved` when passing an unresolved config to
 `DimensionalConfig::from_config`. Error variants store messages, not parser
 error values. These are breaking changes.
 
-This API boundary does **not** yet complete the core migration: the top-level
-selection and resolution implementation still uses the HOCON backend internally.
+The top-level configuration, selection, merge, and substitution resolution now
+use the owned deferred tree. The HOCON adapter supplies syntax parsing and
+properties decoding. The owned resolver and builder have fixture and targeted
+differential coverage, but complete HOCON compatibility is not established.
+In particular, `x=1; x += b; x={a=1}` is rejected by the prior HOCON backend
+but currently succeeds in the owned pipeline. Do not treat this migration as
+compatible until the differential regression is fixed.
 
 ### Experimental core API
 
@@ -62,23 +67,17 @@ selection and resolution implementation still uses the HOCON backend internally.
 literal path segments, a format adapter trait, and a selector for **resolved**
 trees. For example, `config.get_string(&["server", "host"])` accesses a nested
 key, while `config.get_string(&["server.host"])` accesses a literal dotted key.
-The HOCON adapter resolves during parsing, so this experimental API does not yet
-replace `DimensionalConfig::from_string_unresolved`: it cannot preserve
-substitutions or assignment history through selection. The existing top-level
-API boundary no longer exposes HOCON types, but migrating its implementation is pending.
-`core::deferred` additionally contains an experimental owned representation of
-unresolved expressions and assignment history. It can select before resolving
-some configurations, but resolution still delegates to the HOCON adapter and
-fallback-history folding is incomplete; do not use it as a replacement for the
-existing unresolved selector yet. An additional `resolve_core` method is an
-experimental core-owned resolver for a subset of substitutions and
-concatenations; it does not yet cover all HOCON resolution semantics.
+The resolved-only `HoconAdapter` resolves during parsing. `core::deferred`
+contains the owned representation used for selection before resolution;
+`resolve_core` runs the owned resolver while `resolve` is a compatibility
+bridge to the HOCON adapter. The owned implementation does not yet cover all
+HOCON resolution semantics.
 `DeferredConfig::assign` is an experimental core assignment operation with
 nested history folding. `parse_owned` and `parse_file_owned` use an experimental
-HOCON AST adapter and core assignment/include merging; they do not yet support
-all assignment/include semantics and parity is not established. Properties
-includes use the adapter's properties parser. The existing `parse` and
-`parse_file` still use the adapter's builder.
+HOCON AST adapter and core assignment/include merging; not all
+assignment/include semantics have been proven equivalent. Properties includes
+use the adapter's properties parser. `parse` and `parse_file` remain available
+as compatibility bridges using the adapter's builder.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml

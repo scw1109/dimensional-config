@@ -8,8 +8,9 @@
   error variants contain messages rather than parser error types. `get` and
   `get_list` return owned values, leaf values are optional while unresolved,
   and `resolve` no longer takes parser-specific options. This is breaking.
-- Top-level selection and resolution still use the HOCON backend internally;
-  the owned core pipeline is not yet a complete replacement.
+- Top-level configuration, selection, merging and resolution use the owned
+  core pipeline; HOCON parsing and properties decoding remain adapter-backed.
+  Full HOCON compatibility is not yet established.
 - Add an experimental deferred tree that captures substitutions, assignment
   history, and reset markers from the HOCON adapter; its selector and resolver
   bridge are incomplete and do not yet replace the existing API.

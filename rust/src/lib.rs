@@ -23,7 +23,6 @@
 //! See the repository's `rust/README.md` and `rust/SPEC.md` for compatibility
 //! notes and limitations.
 
-use hocon::HoconValue;
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
@@ -62,21 +61,17 @@ impl From<DimensionError> for LoadError {
     }
 }
 
-/// Configuration access without exposing the HOCON parser's types.
-///
-/// Internally this compatibility type still uses the HOCON implementation;
-/// migrating its deferred operations to the core tree remains in progress.
+/// Configuration backed by the owned deferred value tree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    inner: hocon::Config,
+    inner: core::deferred::DeferredConfig,
 }
 
 impl Config {
     /// Parse HOCON without resolving substitutions.
     pub fn from_string_unresolved(input: &str) -> Result<Self, LoadError> {
-        let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);
         Ok(Self {
-            inner: hocon::parse_string_with_options(input, options)
+            inner: core::deferred::DeferredConfig::parse_owned(input)
                 .map_err(|e| LoadError::Hocon(e.to_string()))?,
         })
     }
@@ -88,46 +83,53 @@ impl Config {
 
     /// Return root keys in parser order.
     pub fn keys(&self) -> Vec<&str> {
-        self.inner.keys()
+        self.inner
+            .root
+            .fields
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .collect()
     }
 
     /// Return whether a path exists.
     pub fn has(&self, path: &str) -> bool {
-        self.inner.has(path)
+        self.inner.contains_path(&path_segments(path))
     }
 
     /// Return an owned core value, or `None` if missing or unresolved.
     pub fn get(&self, path: &str) -> Option<core::Value> {
-        self.inner
-            .get(path)
-            .and_then(|value| core::convert_value(value).ok())
+        self.inner.get_owned(&path_segments(path))
     }
 
     /// Get a string, coercing scalar values as HOCON does.
     pub fn get_string(&self, path: &str) -> Result<String, LoadError> {
-        self.inner
-            .get_string(path)
+        let (config, keys) = self.access(path)?;
+        config
+            .get_string(&keys.iter().map(String::as_str).collect::<Vec<_>>())
             .map_err(|e| LoadError::Config(e.to_string()))
     }
 
     /// Get an integer.
     pub fn get_i64(&self, path: &str) -> Result<i64, LoadError> {
-        self.inner
-            .get_i64(path)
+        let (config, keys) = self.access(path)?;
+        config
+            .get_i64(&keys.iter().map(String::as_str).collect::<Vec<_>>())
             .map_err(|e| LoadError::Config(e.to_string()))
     }
 
     /// Get a floating-point number.
     pub fn get_f64(&self, path: &str) -> Result<f64, LoadError> {
-        self.inner
-            .get_f64(path)
+        let (config, keys) = self.access(path)?;
+        config
+            .get_f64(&keys.iter().map(String::as_str).collect::<Vec<_>>())
             .map_err(|e| LoadError::Config(e.to_string()))
     }
 
     /// Get a boolean.
     pub fn get_bool(&self, path: &str) -> Result<bool, LoadError> {
-        self.inner
-            .get_bool(path)
+        let (config, keys) = self.access(path)?;
+        config
+            .get_bool(&keys.iter().map(String::as_str).collect::<Vec<_>>())
             .map_err(|e| LoadError::Config(e.to_string()))
     }
 
@@ -136,28 +138,51 @@ impl Config {
         Ok(Self {
             inner: self
                 .inner
-                .get_config(path)
-                .map_err(|e| LoadError::Config(e.to_string()))?,
+                .subtree(&path_segments(path))
+                .ok_or_else(|| LoadError::Config(format!("missing or non-object path: {path}")))?,
         })
     }
 
     /// Return an owned list.
     pub fn get_list(&self, path: &str) -> Result<Vec<core::Value>, LoadError> {
-        self.inner
-            .get_list(path)
-            .map_err(|e| LoadError::Config(e.to_string()))?
-            .iter()
-            .map(|value| core::convert_value(value).map_err(|e| LoadError::Config(e.to_string())))
-            .collect()
+        match self.get(path) {
+            Some(core::Value::Array(values)) => Ok(values),
+            Some(core::Value::Object(object)) => {
+                let mut values: Vec<_> = object
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        if key.is_empty()
+                            || (key.len() > 1 && key.starts_with('0'))
+                            || !key.bytes().all(|byte| byte.is_ascii_digit())
+                        {
+                            return None;
+                        }
+                        Some((key.parse::<i32>().ok()?, value.clone()))
+                    })
+                    .collect();
+                if values.is_empty() {
+                    return Err(LoadError::Config(format!(
+                        "missing or non-list path: {path}"
+                    )));
+                }
+                values.sort_by_key(|(key, _)| *key);
+                Ok(values.into_iter().map(|(_, value)| value).collect())
+            }
+            _ => Err(LoadError::Config(format!(
+                "missing or non-list path: {path}"
+            ))),
+        }
     }
 
     /// Resolve substitutions against this configuration.
     pub fn resolve(&self) -> Result<Self, LoadError> {
         Ok(Self {
-            inner: self
-                .inner
-                .resolve(hocon::ResolveOptions::defaults())
-                .map_err(|e| LoadError::Hocon(e.to_string()))?,
+            inner: core::deferred::DeferredConfig::from_resolved(
+                &self
+                    .inner
+                    .resolve_core()
+                    .map_err(|e| LoadError::Config(e.to_string()))?,
+            ),
         })
     }
 
@@ -171,10 +196,63 @@ impl Config {
         Ok(Self {
             inner: self
                 .inner
-                .copy_segments_to(source, &target.inner, destination)
+                .copy_to(source, &target.inner, destination)
                 .map_err(|e| LoadError::Config(e.to_string()))?,
         })
     }
+
+    fn access(&self, path: &str) -> Result<(core::Config, Vec<String>), LoadError> {
+        let keys = path_segments(path);
+        let value = self
+            .inner
+            .get_owned(&keys)
+            .ok_or_else(|| LoadError::Config(format!("missing or unresolved path: {path}")))?;
+        let mut root = core::Object::new();
+        root.insert("value".into(), value);
+        Ok((core::Config::new(root), vec!["value".into()]))
+    }
+}
+
+fn path_segments(path: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let chars: Vec<_> = path.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        let mut part = String::new();
+        if chars[index] == '"' {
+            index += 1;
+            let mut closed = false;
+            while index < chars.len() {
+                if chars[index] == '\\' && index + 1 < chars.len() {
+                    part.push(chars[index + 1]);
+                    index += 2;
+                } else if chars[index] == '"' {
+                    closed = true;
+                    index += 1;
+                    break;
+                } else {
+                    part.push(chars[index]);
+                    index += 1;
+                }
+            }
+            if !closed {
+                return vec![path.to_owned()];
+            }
+        } else {
+            while index < chars.len() && chars[index] != '.' && chars[index] != '"' {
+                part.push(chars[index]);
+                index += 1;
+            }
+        }
+        parts.push(part);
+        if index < chars.len() && chars[index] == '.' {
+            index += 1;
+        }
+    }
+    if path.ends_with('.') {
+        parts.push(String::new());
+    }
+    parts
 }
 
 /// One discovered leaf and the dimension pattern governing it.
@@ -213,106 +291,63 @@ impl DimensionalConfig {
     }
     /// Parse a HOCON string, resolving substitutions before selection.
     pub fn from_string(input: &str) -> Result<Self, LoadError> {
-        Self::from_config(Config {
-            inner: hocon::parse(input).map_err(|e| LoadError::Hocon(e.to_string()))?,
-        })
+        Self::from_config(Config::from_string_unresolved(input)?.resolve()?)
     }
 
     /// Parse a HOCON file with relative includes, resolving before selection.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, LoadError> {
-        Self::from_config(Config {
-            inner: hocon::parse_file(path).map_err(|e| LoadError::Hocon(e.to_string()))?,
-        })
+        Self::from_config(
+            Config {
+                inner: core::deferred::DeferredConfig::parse_file_owned(path.as_ref())
+                    .map_err(|e| LoadError::Hocon(e.to_string()))?,
+            }
+            .resolve()?,
+        )
     }
 
     /// Parse without resolving substitutions, for selection before resolution.
     pub fn from_string_unresolved(input: &str) -> Result<Self, LoadError> {
-        Self::from_config(Config {
-            inner: hocon::parse_string_with_options(
-                input,
-                hocon::ParseOptions::defaults().with_resolve_substitutions(false),
-            )
-            .map_err(|e| LoadError::Hocon(e.to_string()))?,
-        })
+        Self::from_config(Config::from_string_unresolved(input)?)
     }
 
     /// Parse a file and its relative includes without resolving substitutions.
     pub fn from_file_unresolved(path: impl AsRef<Path>) -> Result<Self, LoadError> {
         Self::from_config(Config {
-            inner: hocon::parse_file_with_options(
-                path,
-                hocon::ParseOptions::defaults().with_resolve_substitutions(false),
-            )
-            .map_err(|e| LoadError::Hocon(e.to_string()))?,
+            inner: core::deferred::DeferredConfig::parse_file_owned(path.as_ref())
+                .map_err(|e| LoadError::Hocon(e.to_string()))?,
         })
     }
 
     /// Split an existing config, preserving unresolved nodes and their history.
     pub fn from_config(original: Config) -> Result<Self, LoadError> {
-        let definition = original.inner.get("dimensions");
-        if definition.is_none_or(HoconValue::is_null) {
-            return Ok(Self {
-                base: original.clone(),
-                original,
-                dimensions: DefinedDimensions::default(),
-                dimension_available: false,
-                items: vec![],
-            });
+        let projected = core::DimensionalConfig::from_config(original.inner.projection())
+            .map_err(|e| LoadError::InvalidDimensions(e.to_string()))?;
+        let mut base = original.inner.clone();
+        if projected.dimension_available {
+            base = base.without(&["dimensions".to_owned()]);
         }
-        let object = definition
-            .and_then(HoconValue::as_object)
-            .ok_or_else(|| LoadError::InvalidDimensions("dimensions must be an object".into()))?;
-        let mut dimensions = DefinedDimensions::default();
-        if let Some(keys) = object.get("dimension-keys") {
-            dimensions.dimension_keys = string_list(keys)?;
-        }
-        if let Some(available) = object.get("available-dimensions") {
-            let available = available.as_object().ok_or_else(|| {
-                LoadError::InvalidDimensions("available-dimensions must be an object".into())
-            })?;
-            for (key, value) in available {
-                if value.as_array().is_some() {
-                    dimensions
-                        .available_dimensions
-                        .insert(key.clone(), string_list(value)?);
-                }
-            }
-        }
-        let mut root = original
-            .inner
-            .keys()
+        let items: Vec<_> = projected
+            .items
             .into_iter()
-            .map(|key| {
-                (
-                    key.to_owned(),
-                    original
-                        .inner
-                        .get(&format!(
-                            "\"{}\"",
-                            key.replace('\\', "\\\\").replace('"', "\\\"")
-                        ))
-                        .expect("key from config")
-                        .clone(),
-                )
+            .map(|leaf| DimensionLeaf {
+                value: original.inner.get_owned(&leaf.path),
+                item: leaf.item,
+                path: leaf.path,
             })
             .collect();
-        let mut items = Vec::new();
-        strip(&mut root, &mut Vec::new(), &dimensions, &mut items)?;
-        let mut base = original.inner.without_segments(&["dimensions".to_string()]);
         for leaf in &items {
             let index = leaf
                 .path
                 .iter()
                 .position(|s| s.contains("dimension:"))
                 .expect("discovered dimension");
-            base = base.without_segments(&leaf.path[..=index]);
+            base = base.without(&leaf.path[..=index]);
         }
-        items.sort_by_key(|leaf| leaf.item.rank());
         Ok(Self {
             original,
             base: Config { inner: base },
-            dimensions,
-            dimension_available: true,
+            dimensions: projected.dimensions,
+            dimension_available: projected.dimension_available,
             items,
         })
     }
@@ -339,104 +374,19 @@ impl DimensionalConfigSelector<'_> {
         if !self.config.dimension_available {
             return Ok(self.config.original.clone());
         }
-        let index = self.config.dimensions.build_index(&self.values)?;
-        let mut overlay = hocon::Config::new(Default::default());
-        for leaf in &self.config.items {
-            if leaf.item.matches(&index) {
-                let mut destination = leaf.path.clone();
-                let expected = format!("dimension:{}", leaf.item.pattern());
-                let Some(position) = destination.iter().position(|s| s == &expected) else {
-                    continue;
-                };
-                destination.remove(position);
-                overlay = self
-                    .config
-                    .original
-                    .inner
-                    .copy_segments_to(&leaf.path, &overlay, &destination)
-                    .map_err(|e| LoadError::Config(e.to_string()))?;
-            }
-        }
+        let selected = self
+            .config
+            .original
+            .inner
+            .select(&self.values)
+            .map_err(|e| LoadError::Config(e.to_string()))?;
+        let resolved = selected
+            .resolve_core()
+            .map_err(|e| LoadError::Config(e.to_string()))?;
         Ok(Config {
-            inner: overlay
-                .with_fallback(&self.config.base.inner)
-                .resolve(hocon::ResolveOptions::defaults())
-                .map_err(|e| LoadError::Hocon(e.to_string()))?,
+            inner: core::deferred::DeferredConfig::from_resolved(&resolved),
         })
     }
-}
-
-fn string_list(value: &HoconValue) -> Result<Vec<String>, LoadError> {
-    value
-        .as_array()
-        .ok_or_else(|| LoadError::InvalidDimensions("expected list".into()))?
-        .iter()
-        .map(|v| match v {
-            HoconValue::Scalar(s) if !v.is_null() => Ok(s.raw.clone()),
-            _ => Err(LoadError::InvalidDimensions("expected string list".into())),
-        })
-        .collect()
-}
-
-fn strip(
-    map: &mut hocon_map::Map,
-    path: &mut Vec<String>,
-    dimensions: &DefinedDimensions,
-    items: &mut Vec<DimensionLeaf>,
-) -> Result<(), LoadError> {
-    let keys: Vec<String> = map.keys().cloned().collect();
-    for key in keys {
-        path.push(key.clone());
-        if key.contains("dimension:") {
-            let value = map.get(&key).expect("existing key");
-            let before = items.len();
-            collect_leaves(value, path, dimensions, items)?;
-            if items.len() > before {
-                map.shift_remove(&key);
-            }
-        } else if let Some(HoconValue::Object(child)) = map.get_mut(&key) {
-            strip(child, path, dimensions, items)?;
-        }
-        path.pop();
-    }
-    Ok(())
-}
-
-fn collect_leaves(
-    value: &HoconValue,
-    path: &mut Vec<String>,
-    dimensions: &DefinedDimensions,
-    items: &mut Vec<DimensionLeaf>,
-) -> Result<(), LoadError> {
-    if let HoconValue::Object(map) = value {
-        for (key, child) in map {
-            path.push(key.clone());
-            collect_leaves(child, path, dimensions, items)?;
-            path.pop();
-        }
-    } else if !value.is_null() {
-        let segment = path
-            .iter()
-            .find(|s| s.contains("dimension:"))
-            .expect("dimension ancestor");
-        if segment.contains('"') {
-            return Err(LoadError::InvalidDimensions(
-                "dimension path contains an escaped quote".into(),
-            ));
-        }
-        let item = DimensionItem::parse(&format!("{segment}\""), dimensions)?;
-        items.push(DimensionLeaf {
-            item,
-            path: path.clone(),
-            value: core::convert_value(value).ok(),
-        });
-    }
-    Ok(())
-}
-
-// HoconValue exposes IndexMap as its object representation.
-mod hocon_map {
-    pub(super) type Map = indexmap::IndexMap<String, hocon::HoconValue>;
 }
 
 /// The ordered `dimension-keys` and list-valued `available-dimensions` entries.

@@ -85,10 +85,133 @@ pub struct DeferredConfig {
 }
 
 impl DeferredConfig {
+    pub(crate) fn from_resolved(config: &Config) -> Self {
+        fn build(object: &Object) -> Tree {
+            Tree {
+                fields: object
+                    .iter()
+                    .map(|(key, value)| {
+                        let expression = match value {
+                            Value::Object(object) => Expression::Object(build(object)),
+                            _ => Expression::Value(value.clone()),
+                        };
+                        (key.to_owned(), expression)
+                    })
+                    .collect(),
+                ..Tree::default()
+            }
+        }
+        Self {
+            root: build(config.root()),
+        }
+    }
+
+    pub(crate) fn projection(&self) -> Config {
+        Config::new(project_tree(&self.root))
+    }
+
+    pub(crate) fn without(&self, path: &[String]) -> Self {
+        let mut result = self.clone();
+        result.root.remove(path);
+        result
+    }
+
+    pub(crate) fn copy_to(
+        &self,
+        source: &[String],
+        target: &Self,
+        destination: &[String],
+    ) -> Result<Self, Error> {
+        let (value, prior, reset) = self
+            .root
+            .find(source)
+            .ok_or_else(|| Error("missing source path".into()))?;
+        let mut result = target.clone();
+        result
+            .root
+            .insert(destination, value.clone(), prior.cloned(), reset);
+        Ok(result)
+    }
+
+    pub(crate) fn get_owned(&self, path: &[String]) -> Option<Value> {
+        fn convert(expression: &Expression) -> Option<Value> {
+            match expression {
+                Expression::Value(value) => Some(value.clone()),
+                Expression::Array(values) => Some(Value::Array(
+                    values.iter().map(convert).collect::<Option<_>>()?,
+                )),
+                Expression::Object(tree) => {
+                    let mut object = Object::new();
+                    for (key, value) in &tree.fields {
+                        object.insert(key.clone(), convert(value)?);
+                    }
+                    Some(Value::Object(object))
+                }
+                _ => None,
+            }
+        }
+        fn lookup(tree: &Tree, path: &[String]) -> Option<Value> {
+            let (key, rest) = path.split_first()?;
+            let expression = &tree.fields.iter().find(|(name, _)| name == key)?.1;
+            if rest.is_empty() {
+                return convert(expression);
+            }
+            match expression {
+                Expression::Object(child) => lookup(child, rest),
+                Expression::Value(Value::Object(object)) => {
+                    let mut current = object.get(&rest[0])?;
+                    for key in &rest[1..] {
+                        current = match current {
+                            Value::Object(object) => object.get(key)?,
+                            _ => return None,
+                        };
+                    }
+                    Some(current.clone())
+                }
+                _ => None,
+            }
+        }
+        lookup(&self.root, path)
+    }
+
+    pub(crate) fn contains_path(&self, path: &[String]) -> bool {
+        self.get_owned(path)
+            .is_some_and(|value| !matches!(value, Value::Null))
+            || self
+                .root
+                .find(path)
+                .is_some_and(|(value, _, _)| !matches!(value, Expression::Value(Value::Null)))
+    }
+
+    pub(crate) fn subtree(&self, path: &[String]) -> Option<Self> {
+        match self.root.find(path).map(|entry| entry.0) {
+            Some(Expression::Object(tree)) => Some(Self { root: tree.clone() }),
+            Some(Expression::Value(Value::Object(object))) => {
+                Some(Self::from_resolved(&Config::new(object.clone())))
+            }
+            _ => match self.get_owned(path)? {
+                Value::Object(object) => Some(Self::from_resolved(&Config::new(object))),
+                _ => None,
+            },
+        }
+    }
+
+    pub(crate) fn is_resolved(&self) -> bool {
+        fn expr(expression: &Expression) -> bool {
+            match expression {
+                Expression::Substitution(_) | Expression::Concat { .. } => false,
+                Expression::Array(values) => values.iter().all(expr),
+                Expression::Object(tree) => tree.fields.iter().all(|(_, value)| expr(value)),
+                Expression::Value(_) => true,
+            }
+        }
+        self.root.fields.iter().all(|(_, value)| expr(value))
+    }
+
     /// Parse HOCON syntax using the experimental owned assignment builder.
     ///
-    /// This path is not yet a replacement for [`Self::parse`]: include formats,
-    /// assignment history and include-relative substitution parity are incomplete.
+    /// Full assignment-history and include-relative substitution parity with
+    /// [`Self::parse`] has not yet been established.
     pub fn parse_owned(input: &str) -> Result<Self, Error> {
         builder::parse_text(input, None)
     }
@@ -101,7 +224,7 @@ impl DeferredConfig {
     /// Apply an assignment to an owned deferred tree.
     ///
     /// This experimental builder accepts literal path segments and an already
-    /// constructed expression. Include expansion is not yet routed through it.
+    /// constructed expression. Include expansion uses the owned merge operation.
     /// On error the original tree is left unchanged.
     pub fn assign(&mut self, path: &[String], value: Expression) -> Result<(), Error> {
         if path.is_empty() {
@@ -115,8 +238,8 @@ impl DeferredConfig {
 
     /// Resolve directly on the owned tree using the experimental core resolver.
     ///
-    /// This currently implements a subset of HOCON resolution and does not
-    /// replace the adapter resolver for general configurations.
+    /// Full equivalence with the adapter resolver for general HOCON
+    /// configurations has not yet been established.
     pub fn resolve_core(&self) -> Result<Config, Error> {
         let env = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
@@ -151,8 +274,8 @@ impl DeferredConfig {
 
     /// Select dimension leaves on the owned deferred tree before resolution.
     ///
-    /// This experimental implementation does not yet implement all HOCON
-    /// fallback-history folding rules and must not replace the legacy selector.
+    /// Some HOCON fallback-history edge cases have not yet been verified
+    /// against the adapter implementation.
     pub fn select(&self, values: &HashMap<String, String>) -> Result<Self, Error> {
         let view = Config::new(project_tree(&self.root));
         let dimensional = super::DimensionalConfig::from_config(view)?;
@@ -490,14 +613,18 @@ fn put(entries: &mut Vec<(String, Expression)>, key: String, value: Expression) 
 fn project_tree(tree: &Tree) -> Object {
     let mut object = Object::new();
     for (key, value) in &tree.fields {
-        let value = match value {
-            Expression::Value(value) => value.clone(),
-            Expression::Object(tree) => Value::Object(project_tree(tree)),
-            _ => Value::String("<deferred>".into()),
-        };
-        object.insert(key.clone(), value);
+        object.insert(key.clone(), project_expression(value));
     }
     object
+}
+
+fn project_expression(value: &Expression) -> Value {
+    match value {
+        Expression::Value(value) => value.clone(),
+        Expression::Object(tree) => Value::Object(project_tree(tree)),
+        Expression::Array(values) => Value::Array(values.iter().map(project_expression).collect()),
+        _ => Value::String("<deferred>".into()),
+    }
 }
 
 fn from_vendor_tree(tree: hocon::resolver::ResObj) -> Result<Tree, Error> {

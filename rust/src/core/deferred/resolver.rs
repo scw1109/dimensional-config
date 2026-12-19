@@ -28,19 +28,9 @@ impl Resolver<'_> {
             field.push(key.clone());
             self.active.insert(field.clone());
             let mut resolved = self.expression(expression, &field);
-            // A standalone optional prefix lookup that finds nothing leaves the
-            // previous assignment intact; a missing concat component does not.
             if matches!(resolved, Ok(None)) {
                 if let Expression::Substitution(sub) = expression {
-                    let reference: Vec<_> =
-                        sub.segments.iter().map(|part| part.text.as_str()).collect();
-                    if sub.optional
-                        && reference.len() > field.len()
-                        && reference
-                            .iter()
-                            .zip(&field)
-                            .all(|(left, right)| *left == right)
-                    {
+                    if sub.optional {
                         if let Some((_, prior)) =
                             tree.prior_values.iter().find(|(name, _)| name == key)
                         {
