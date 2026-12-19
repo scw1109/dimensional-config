@@ -94,3 +94,48 @@ fn core_selector_java_fixture_precedence_and_fallback() {
     assert_eq!(selected.get_string(&["testing", "c"]).unwrap(), "3");
     assert!(selected.get_bool(&["debug"]).unwrap());
 }
+
+#[test]
+fn integer_access_retains_precision_and_matches_hocon_whole_decimals() {
+    let config = HoconAdapter
+        .parse(
+            r#"
+            whole = "9007199254740993.0"
+            fractional = "4503599627370496.5"
+            min = "-9223372036854775808.0"
+            overflow = "9223372036854775808.0"
+            exponent = "1e3"
+            huge = "1e2147483647"
+            zero = "0e2147483647"
+            "#,
+        )
+        .unwrap();
+    assert_eq!(config.get_i64(&["whole"]).unwrap(), 9_007_199_254_740_993);
+    assert_eq!(config.get_i64(&["min"]).unwrap(), i64::MIN);
+    assert_eq!(config.get_i64(&["exponent"]).unwrap(), 1000);
+    assert_eq!(config.get_i64(&["zero"]).unwrap(), 0);
+    for key in ["fractional", "overflow", "huge"] {
+        assert!(config.get_i64(&[key]).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn eager_core_adapter_cannot_replace_unresolved_selection() {
+    let input = r#"
+        dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }
+        "dimension:env=dev" { answer=42 }
+        result=${answer}
+    "#;
+    assert!(HoconAdapter.parse(input).is_err());
+    let legacy = dimensional_config::DimensionalConfig::from_string_unresolved(input).unwrap();
+    assert_eq!(
+        legacy
+            .selector()
+            .set("env", "dev")
+            .get_config()
+            .unwrap()
+            .get_i64("result")
+            .unwrap(),
+        42
+    );
+}

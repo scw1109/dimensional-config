@@ -359,9 +359,11 @@ impl Config {
 
     /// Return a signed integer.
     pub fn get_i64(&self, path: &[&str]) -> Result<i64, Error> {
-        self.scalar(path)?
-            .parse()
-            .map_err(|_| Error(format!("not an integer: {path:?}")))
+        let text = self.scalar(path)?;
+        text.parse()
+            .ok()
+            .or_else(|| whole_decimal_to_i64(&text))
+            .ok_or_else(|| Error(format!("not an integer: {path:?}")))
     }
 
     /// Return a floating-point number.
@@ -391,6 +393,63 @@ impl Config {
     /// Merge a lower-priority configuration.
     pub fn with_fallback(&self, fallback: &Config) -> Config {
         Config::new(self.root.with_fallback(&fallback.root))
+    }
+}
+
+// Decimal conversion without f64 rounding; handles exponent notation and the
+// entire i64 range, and never allocates in proportion to an untrusted exponent.
+fn whole_decimal_to_i64(raw: &str) -> Option<i64> {
+    if !raw.contains(['.', 'e', 'E']) {
+        return None;
+    }
+    let raw = raw.trim();
+    let (negative, body) = match raw.strip_prefix('-') {
+        Some(body) => (true, body),
+        None => (false, raw.strip_prefix('+').unwrap_or(raw)),
+    };
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((m, e)) => (m, e.parse::<i32>().ok()?),
+        None => (body, 0),
+    };
+    let (integer, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if (integer.is_empty() && fraction.is_empty())
+        || !integer.bytes().all(|b| b.is_ascii_digit())
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let combined = format!("{integer}{fraction}");
+    let digits = combined.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some(0);
+    }
+    let scale = fraction.len() as i64 - i64::from(exponent);
+    let magnitude = if scale <= 0 {
+        let zeros = (-scale) as usize;
+        if digits.len().saturating_add(zeros) > 19 {
+            return None;
+        }
+        format!("{digits}{}", "0".repeat(zeros))
+    } else {
+        let scale = scale as usize;
+        if scale >= digits.len() {
+            return None;
+        }
+        let (whole, fractional) = digits.split_at(digits.len() - scale);
+        if !fractional.bytes().all(|b| b == b'0') {
+            return None;
+        }
+        whole.to_owned()
+    };
+    let magnitude = magnitude.parse::<u64>().ok()?;
+    if negative {
+        if magnitude == (i64::MAX as u64) + 1 {
+            Some(i64::MIN)
+        } else {
+            i64::try_from(magnitude).ok().map(|n| -n)
+        }
+    } else {
+        i64::try_from(magnitude).ok()
     }
 }
 
