@@ -278,6 +278,112 @@ fn splice_keeps_mode(replacement: &[Expression], rest: &[Expression]) -> bool {
     })
 }
 
+pub(super) fn fold_known_absent(
+    value: &Expression,
+    key: &[String],
+    replacement: &Expression,
+) -> Result<Expression, Error> {
+    let replacement_depth = depth_bound(replacement, 0, None);
+    let mut pending = vec![(value, 1usize)];
+    while let Some((node, depth)) = pending.pop() {
+        match node {
+            Expression::Substitution(sub) if sub.known_absent && reference_path(sub) == key => {
+                if depth.saturating_sub(1).saturating_add(replacement_depth)
+                    > MAX_SELF_REF_CHAIN_DEPTH
+                {
+                    return Err(Error(format!(
+                        "self-referential value too deep to resolve: {}",
+                        key.join(".")
+                    )));
+                }
+            }
+            Expression::Concat { nodes, .. } | Expression::Array(nodes) => {
+                pending.extend(nodes.iter().map(|node| (node, depth + 1)))
+            }
+            Expression::Object(tree) => {
+                pending.extend(tree.fields.iter().map(|(_, value)| (value, depth + 1)))
+            }
+            _ => {}
+        }
+    }
+    Ok(fold_known_absent_inner(value, key, replacement))
+}
+
+fn fold_known_absent_inner(
+    value: &Expression,
+    key: &[String],
+    replacement: &Expression,
+) -> Expression {
+    match value {
+        Expression::Substitution(sub) if sub.known_absent && reference_path(sub) == key => {
+            replacement.clone()
+        }
+        Expression::Concat {
+            nodes,
+            separators,
+            line,
+            column,
+        } => {
+            if let (
+                Some(Expression::Substitution(first)),
+                Expression::Concat {
+                    nodes: old_nodes,
+                    separators: old_flags,
+                    ..
+                },
+            ) = (nodes.first(), replacement)
+            {
+                if first.known_absent
+                    && reference_path(first) == key
+                    && splice_keeps_mode(old_nodes, &nodes[1..])
+                {
+                    let mut combined = old_nodes.clone();
+                    combined.extend(
+                        nodes[1..]
+                            .iter()
+                            .map(|node| fold_known_absent_inner(node, key, replacement)),
+                    );
+                    let mut flags = (0..old_nodes.len())
+                        .map(|i| old_flags.get(i).copied().unwrap_or(false))
+                        .collect::<Vec<_>>();
+                    flags.extend(
+                        (1..nodes.len()).map(|i| separators.get(i).copied().unwrap_or(false)),
+                    );
+                    return Expression::Concat {
+                        nodes: combined,
+                        separators: flags,
+                        line: *line,
+                        column: *column,
+                    };
+                }
+            }
+            Expression::Concat {
+                nodes: nodes
+                    .iter()
+                    .map(|node| fold_known_absent_inner(node, key, replacement))
+                    .collect(),
+                separators: separators.clone(),
+                line: *line,
+                column: *column,
+            }
+        }
+        Expression::Array(nodes) => Expression::Array(
+            nodes
+                .iter()
+                .map(|node| fold_known_absent_inner(node, key, replacement))
+                .collect(),
+        ),
+        Expression::Object(tree) => {
+            let mut tree = tree.clone();
+            for (_, value) in &mut tree.fields {
+                *value = fold_known_absent_inner(value, key, replacement);
+            }
+            Expression::Object(tree)
+        }
+        _ => value.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

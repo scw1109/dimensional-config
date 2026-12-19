@@ -60,8 +60,10 @@ existing unresolved selector yet. An additional `resolve_core` method is an
 experimental core-owned resolver for a subset of substitutions and
 concatenations; it does not yet cover all HOCON resolution semantics.
 `DeferredConfig::assign` is an experimental core assignment operation with
-nested history folding, but parsing and include expansion still use the adapter's
-builder, and assignment/include parity is not established.
+nested history folding. `parse_owned` and `parse_file_owned` use an experimental
+HOCON AST adapter and core assignment/include merging; they do not yet support
+properties includes and assignment/include parity is not established. The
+existing `parse` and `parse_file` still use the adapter's builder.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml

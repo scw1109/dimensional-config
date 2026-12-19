@@ -455,3 +455,83 @@ fn failed_owned_assignment_is_transactional() {
         .is_err());
     assert_eq!(config, before);
 }
+
+#[test]
+fn owned_hocon_builder_matches_selected_assignment_cases() {
+    let cases = [
+        "a=1\na=${a}2",
+        "a={x=one}\na.x=${a.x}two\na=${a}",
+        "items=[old]\nitems=[reset]\nitems += next",
+        "dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }\n\"dimension:env=dev\" { answer=42 }\nresult=${answer}",
+    ];
+    for source in cases {
+        let core = DeferredConfig::parse_owned(source).unwrap();
+        let adapter = DeferredConfig::parse(source).unwrap();
+        let selection = HashMap::from([("env".into(), "dev".into())]);
+        let core = core
+            .select(&selection)
+            .unwrap()
+            .resolve_core_with_env(&HashMap::new());
+        let adapter = adapter.select(&selection).unwrap().resolve();
+        assert_eq!(core, adapter, "{source}");
+    }
+}
+
+#[test]
+fn owned_hocon_builder_loads_project_include_fixture() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/project1/project1.conf");
+    let core = DeferredConfig::parse_file_owned(&path).unwrap();
+    let adapter = DeferredConfig::parse_file(&path).unwrap();
+    let selection = HashMap::from([
+        ("environment".into(), "production".into()),
+        ("network".into(), "internal".into()),
+    ]);
+    assert_eq!(
+        core.select(&selection).unwrap().resolve_core().unwrap(),
+        adapter.select(&selection).unwrap().resolve().unwrap()
+    );
+}
+
+#[test]
+fn owned_hocon_builder_preserves_include_append_history() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/owned-include-root.conf");
+    let core = DeferredConfig::parse_file_owned(&path)
+        .unwrap()
+        .resolve_core()
+        .unwrap();
+    let adapter = DeferredConfig::parse_file(&path)
+        .unwrap()
+        .resolve()
+        .unwrap();
+    assert_eq!(core, adapter);
+}
+
+#[test]
+fn owned_hocon_builder_preserves_include_reset() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/owned-include-reset-root.conf");
+    let core = DeferredConfig::parse_file_owned(&path)
+        .unwrap()
+        .resolve_core()
+        .unwrap();
+    let adapter = DeferredConfig::parse_file(&path)
+        .unwrap()
+        .resolve()
+        .unwrap();
+    assert_eq!(core, adapter);
+}
+
+#[test]
+fn owned_hocon_builder_loads_servant_include_fixture() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/servant/application.conf");
+    let core = DeferredConfig::parse_file_owned(&path).unwrap();
+    let adapter = DeferredConfig::parse_file(&path).unwrap();
+    let selection = HashMap::from([("environment".into(), "development".into())]);
+    assert_eq!(
+        core.select(&selection).unwrap().resolve_core().unwrap(),
+        adapter.select(&selection).unwrap().resolve().unwrap()
+    );
+}

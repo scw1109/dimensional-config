@@ -8,6 +8,7 @@ use super::{Config, Error, Object, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+mod builder;
 mod folding;
 mod resolver;
 
@@ -84,6 +85,19 @@ pub struct DeferredConfig {
 }
 
 impl DeferredConfig {
+    /// Parse HOCON syntax using the experimental owned assignment builder.
+    ///
+    /// This path is not yet a replacement for [`Self::parse`]: include formats,
+    /// assignment history and include-relative substitution parity are incomplete.
+    pub fn parse_owned(input: &str) -> Result<Self, Error> {
+        builder::parse_text(input, None)
+    }
+
+    /// Parse a file using the experimental owned assignment builder.
+    pub fn parse_file_owned(path: &Path) -> Result<Self, Error> {
+        builder::parse_file(path)
+    }
+
     /// Apply an assignment to an owned deferred tree.
     ///
     /// This experimental builder accepts literal path segments and an already
@@ -194,6 +208,69 @@ impl DeferredConfig {
 }
 
 impl Tree {
+    fn merge_include(&mut self, source: Tree, prefix: &[String]) -> Result<(), Error> {
+        let Tree {
+            fields,
+            prior_values,
+            reset_keys,
+        } = source;
+        for (key, incoming) in fields {
+            let mut full = prefix.to_vec();
+            full.push(key.clone());
+            let existing = self
+                .fields
+                .iter()
+                .find(|(name, _)| name == &key)
+                .map(|(_, value)| value.clone());
+            let old_prior = self
+                .prior_values
+                .iter()
+                .find(|(name, _)| name == &key)
+                .map(|(_, value)| value.clone());
+            if let (Some(Expression::Object(old)), Expression::Object(new)) = (&existing, &incoming)
+            {
+                let mut old = old.clone();
+                if let Some(prior) = folding::fold_or_skip_prior(
+                    existing.as_ref().expect("object present"),
+                    &full,
+                    old_prior.as_ref(),
+                )? {
+                    put(
+                        &mut self.prior_values,
+                        key.clone(),
+                        folding::fold_nested_self_refs(&prior, &full),
+                    );
+                }
+                old.merge_include(new.clone(), &full)?;
+                put(&mut self.fields, key, Expression::Object(old));
+                continue;
+            }
+            if let Some(existing) = existing {
+                if reset_keys.contains(&key) {
+                    self.prior_values.retain(|(name, _)| name != &key);
+                } else if let Some(prior) =
+                    folding::fold_or_skip_prior(&existing, &full, old_prior.as_ref())?
+                {
+                    let prior = match prior_values.iter().find(|(name, _)| name == &key) {
+                        Some((_, source_prior)) => {
+                            folding::fold_known_absent(source_prior, &full, &prior)?
+                        }
+                        None => prior,
+                    };
+                    put(&mut self.prior_values, key.clone(), prior);
+                }
+            }
+            put(&mut self.fields, key, incoming);
+        }
+        for (key, prior) in prior_values {
+            if !self.prior_values.iter().any(|(name, _)| name == &key) {
+                self.prior_values.push((key, prior));
+            }
+        }
+        self.reset_keys.extend(reset_keys);
+        Ok(())
+    }
+
     fn assign_at(
         &mut self,
         path: &[String],

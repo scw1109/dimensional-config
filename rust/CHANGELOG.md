@@ -20,4 +20,7 @@
 - Preserve earlier objects for absent optional prefix references, and look up
   fields in the final object expression before falling back to prior history.
 - Add an experimental owned assignment operation that applies nested history
-  folding. Parsing and includes still use the adapter's builder.
+  folding.
+- Add experimental AST-to-owned-tree parsing and include merging. Properties
+  includes and complete compatibility remain unsupported; the established
+  constructors continue to use the adapter's builder.
