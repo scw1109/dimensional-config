@@ -354,3 +354,41 @@ fn mandatory_reference_to_absent_optional_matches_adapter() {
         config.resolve_core_with_env(&HashMap::new()).unwrap()
     );
 }
+
+#[test]
+fn differential_additional_reference_cases() {
+    let cases = [
+        "a=1\nb=${a}",
+        "a={b=1}\nc=${a.b}",
+        "a=${?Q8_UNLIKELY_VALUE} suffix",
+        "a=${?Q8_UNLIKELY_VALUE}${?Q8_UNLIKELY_VALUE}",
+        "a={b=1}\na={c=${a.b}}",
+        "a={b=1}\na={b=${a.b}2}",
+        "a={b=1}\na=${a} {c=2}\na=${a} {d=3}",
+        "a=[one]\na=[${a},two]",
+        "a=${?b}\nb=${?a}",
+        "a=${?a}foo\nb=${a}",
+        "a=${?a}foo\nb=${a}\na=${?a}bar",
+        "a={b=1}\na=${?a.missing}",
+        "a={b=1}\na=${a.b}",
+        "a={b=1}\na=${a} {c=${a.b}}",
+        "a={b=1}\na={b=2}\na=${a}",
+        "a={x=one}\na.x=${a.x}two\na={x=three}",
+        "a={x=one}\na.x=${a.x}two\na={y=three}",
+        "a={x=one}\na.x=${a.x}two\na=${a}",
+        "a={x=one}\na.x=${a.x}two\na={x=three,prev=${a}}",
+        "a={x=one}\na.x=${a.x}two\na={y=three}\na={z=four}",
+        "a={x=base}\na=${a} {x=new,y=${a.x}}",
+        "a={x=base}\na=${a} {x=new,y=${?a.x}}",
+    ];
+    for source in cases {
+        let config = DeferredConfig::parse(source).unwrap();
+        let expected = config.resolve();
+        let actual = config.resolve_core_with_env(&HashMap::new());
+        match (expected, actual) {
+            (Ok(expected), Ok(actual)) => assert_eq!(expected, actual, "{source}"),
+            (Err(_), Err(_)) => {}
+            (expected, actual) => panic!("{source}: adapter={expected:?}, core={actual:?}"),
+        }
+    }
+}

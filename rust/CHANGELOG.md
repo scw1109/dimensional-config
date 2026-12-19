@@ -17,3 +17,5 @@
 - Splice eligible concatenation history, bound folded-history depth, and
   resolve basic nested object self-reference chains. Included-object building
   still uses the adapter, and full core resolution parity remains unverified.
+- Preserve earlier objects for absent optional prefix references, and look up
+  fields in the final object expression before falling back to prior history.

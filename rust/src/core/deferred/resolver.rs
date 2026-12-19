@@ -27,7 +27,28 @@ impl Resolver<'_> {
             let mut field = path.to_vec();
             field.push(key.clone());
             self.active.insert(field.clone());
-            let resolved = self.expression(expression, &field);
+            let mut resolved = self.expression(expression, &field);
+            // A standalone optional prefix lookup that finds nothing leaves the
+            // previous assignment intact; a missing concat component does not.
+            if matches!(resolved, Ok(None)) {
+                if let Expression::Substitution(sub) = expression {
+                    let reference: Vec<_> =
+                        sub.segments.iter().map(|part| part.text.as_str()).collect();
+                    if sub.optional
+                        && reference.len() > field.len()
+                        && reference
+                            .iter()
+                            .zip(&field)
+                            .all(|(left, right)| *left == right)
+                    {
+                        if let Some((_, prior)) =
+                            tree.prior_values.iter().find(|(name, _)| name == key)
+                        {
+                            resolved = self.expression(prior, &field);
+                        }
+                    }
+                }
+            }
             self.active.remove(&field);
             if let Some(value) = resolved? {
                 result.insert(key.clone(), value);
@@ -137,6 +158,38 @@ impl Resolver<'_> {
             self.active.remove(&target);
             return resolved;
         }
+        // A path can descend through an object-valued expression currently
+        // under evaluation, rather than a syntactic Object node. Look through
+        // that field's previous assignment when the path is not yet visible.
+        for prefix_len in (1..target.len()).rev() {
+            let prefix = target[..prefix_len].to_vec();
+            if !self.active.contains(&prefix) || self.prior_active.contains(&prefix) {
+                continue;
+            }
+            if let Some((current, prior, _)) = self.root.find(&prefix) {
+                if let Some(expression) = lookup_expression(current, &target[prefix_len..]) {
+                    self.active.insert(target.clone());
+                    let value = self.expression(&expression, &target);
+                    self.active.remove(&target);
+                    return value;
+                }
+                let Some(prior) = prior else { continue };
+                let prior = prior.clone();
+                self.prior_active.insert(prefix.clone());
+                let value = self.expression(&prior, &prefix);
+                self.prior_active.remove(&prefix);
+                let mut value = value?;
+                for segment in &target[prefix_len..] {
+                    value = match value {
+                        Some(Value::Object(object)) => object.get(segment).cloned(),
+                        _ => None,
+                    };
+                }
+                if value.is_some() {
+                    return Ok(value);
+                }
+            }
+        }
         let name = target.join(".");
         let mut candidates = vec![name.clone()];
         if sub.prefix_len > 0 && sub.prefix_len < target.len() {
@@ -160,6 +213,29 @@ impl Resolver<'_> {
         } else {
             Err(Error(format!("unresolved substitution: {name}")))
         }
+    }
+}
+
+fn lookup_expression(expression: &Expression, path: &[String]) -> Option<Expression> {
+    if path.is_empty() {
+        return Some(expression.clone());
+    }
+    match expression {
+        Expression::Object(tree) => {
+            let value = &tree.fields.iter().find(|(key, _)| key == &path[0])?.1;
+            lookup_expression(value, &path[1..])
+        }
+        Expression::Value(Value::Object(object)) => {
+            let value = object.get(&path[0])?.clone();
+            lookup_expression(&Expression::Value(value), &path[1..])
+        }
+        Expression::Concat { nodes, .. } => nodes.iter().rev().find_map(|node| match node {
+            Expression::Object(_) | Expression::Value(Value::Object(_)) => {
+                lookup_expression(node, path)
+            }
+            _ => None,
+        }),
+        _ => None,
     }
 }
 
