@@ -6,6 +6,9 @@
 use std::fmt;
 use std::path::Path;
 
+/// Experimental lossless deferred-tree representation.
+pub mod deferred;
+
 /// A value in the format-independent configuration tree.
 ///
 /// Number text is retained exactly, so large integers do not lose precision.
@@ -487,7 +490,7 @@ fn convert_config(config: hocon::Config) -> Result<Config, Error> {
     Ok(Config::new(root))
 }
 
-fn convert_value(value: &hocon::HoconValue) -> Result<Value, Error> {
+pub(super) fn convert_value(value: &hocon::HoconValue) -> Result<Value, Error> {
     use hocon::{HoconValue, ScalarType};
     Ok(match value {
         HoconValue::Object(map) => {

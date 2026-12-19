@@ -4,6 +4,8 @@
 
 - Add an experimental ordered core value tree, typed literal-path access,
   HOCON adapter, and resolved-tree dimensional selector.
-- The original top-level API remains unchanged for now. The core API does not
-  yet support deferred resolution or assignment history and is not a complete
-  migration of the existing API.
+- The original top-level API remains unchanged for now; the core API is not a
+  complete migration of the existing API.
+- Add an experimental deferred tree that captures substitutions, assignment
+  history, and reset markers from the HOCON adapter; its selector and resolver
+  bridge are incomplete and do not yet replace the existing API.

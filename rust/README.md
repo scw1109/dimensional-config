@@ -52,6 +52,11 @@ The HOCON adapter resolves during parsing, so this experimental API does not yet
 replace `DimensionalConfig::from_string_unresolved`: it cannot preserve
 substitutions or assignment history through selection. The existing top-level
 API still exposes HOCON types; migrating it is pending.
+`core::deferred` additionally contains an experimental owned representation of
+unresolved expressions and assignment history. It can select before resolving
+some configurations, but resolution still delegates to the HOCON adapter and
+fallback-history folding is incomplete; do not use it as a replacement for the
+existing unresolved selector yet.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml
