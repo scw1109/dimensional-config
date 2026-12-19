@@ -168,10 +168,24 @@ impl Resolver<'_> {
                 )))
             };
         }
-        if let Some((value, _, _)) = self.root.find(&target) {
+        if let Some((value, prior, _)) = self.root.find(&target) {
             let value = value.clone();
+            let prior = prior.cloned();
             self.active.insert(target.clone());
-            let resolved = self.expression(&value, &target);
+            let mut resolved = self.expression(&value, &target);
+            if target.len() == 1 && matches!(resolved, Ok(Some(Value::Object(_)))) {
+                if let Some(prior) = prior {
+                    self.prior_active.insert(target.clone());
+                    let previous = self.expression(&prior, &target);
+                    self.prior_active.remove(&target);
+                    resolved = match (resolved?, previous?) {
+                        (Some(Value::Object(current)), Some(Value::Object(previous))) => {
+                            Ok(Some(Value::Object(merge_objects(previous, &current))))
+                        }
+                        (current, _) => Ok(current),
+                    };
+                }
+            }
             self.active.remove(&target);
             return resolved;
         }
@@ -205,6 +219,15 @@ impl Resolver<'_> {
                 if value.is_some() {
                     return Ok(value);
                 }
+            }
+        }
+        if sub.prefix_len > 0 && sub.prefix_len < target.len() {
+            let original = &target[sub.prefix_len..];
+            if self.root.find(original).is_some() || self.cache.contains_key(original) {
+                let mut fallback = sub.clone();
+                fallback.segments = fallback.segments[sub.prefix_len..].to_vec();
+                fallback.prefix_len = 0;
+                return self.substitution(&fallback, field);
             }
         }
         let name = target.join(".");

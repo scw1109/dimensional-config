@@ -174,3 +174,142 @@ fn optional_override_prior_keeps_field_order_reference_semantics() {
         assert_eq!(actual.get("x"), expected.get("x").map(convert), "{source}");
     }
 }
+
+#[test]
+fn nested_include_substitutions_fall_back_to_root_paths() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    for (file, path, value) in [
+        ("review-include-y-root.conf", "app.y", "top"),
+        ("review-include-z-root.conf", "app.z", "1"),
+        ("review-include-local-root.conf", "app.y", "local"),
+    ] {
+        let file = root.join(file);
+        let expected = hocon::parse_file(&file).unwrap();
+        let actual = DimensionalConfig::from_file(&file)
+            .unwrap()
+            .selector()
+            .get_config()
+            .unwrap();
+        assert_eq!(actual.get_string(path).unwrap(), value);
+        assert_eq!(actual.get(path), expected.get(path).map(convert));
+    }
+}
+
+#[test]
+fn nested_include_fallback_resolves_delayed_object_merge() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/review-include-object-root.conf");
+    let expected = hocon::parse_file(&path).unwrap();
+    let actual = DimensionalConfig::from_file(&path)
+        .unwrap()
+        .selector()
+        .get_config()
+        .unwrap();
+    assert_eq!(actual.get("app.y"), expected.get("app.y").map(convert));
+}
+
+#[test]
+fn nested_include_config_fallback_precedes_environment_fallback() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/review-include-y-root.conf");
+    let config =
+        dimensional_config::core::deferred::DeferredConfig::parse_file_owned(&path).unwrap();
+    let env = std::collections::HashMap::from([
+        ("app.x".to_string(), "environment-local".to_string()),
+        ("x".to_string(), "environment-root".to_string()),
+    ]);
+    assert_eq!(
+        config
+            .resolve_core_with_env(&env)
+            .unwrap()
+            .get_string(&["app", "y"])
+            .unwrap(),
+        "top"
+    );
+}
+
+#[test]
+fn nested_assignment_sequence_differential() {
+    let assignments = [
+        "app { items=[base] }",
+        "app { items += one\nitems += two }",
+        "app { items=[reset] }",
+        "app=1",
+        "app.extra=one",
+        "app { marker=two }",
+    ];
+    for first in assignments {
+        for second in assignments {
+            for third in assignments {
+                let source = format!("{first}\n{second}\n{third}");
+                let expected = hocon::parse(&source);
+                let actual = DimensionalConfig::from_string(&source);
+                match (expected, actual) {
+                    (Ok(expected), Ok(actual)) => {
+                        let selected = actual.selector().get_config().unwrap();
+                        assert_eq!(
+                            selected.get("app"),
+                            expected.get("app").map(convert),
+                            "{source}"
+                        );
+                    }
+                    (Err(_), Err(_)) => {}
+                    (expected, actual) => panic!("{source}: adapter={expected:?}, core={actual:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_object_append_assignments_preserve_all_history() {
+    let source = "app { items=[base] }\napp { items += one\nitems += two }";
+    let expected = hocon::parse(source).unwrap();
+    let actual = DimensionalConfig::from_string(source)
+        .unwrap()
+        .selector()
+        .get_config()
+        .unwrap();
+    assert_eq!(
+        actual.get("app.items"),
+        expected.get("app.items").map(convert)
+    );
+    assert_eq!(
+        actual.get_list("app.items").unwrap(),
+        ["base", "one", "two"].map(|s| Value::String(s.into()))
+    );
+}
+
+#[test]
+fn nested_included_append_assignments_preserve_all_history() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/review-include-append-root.conf");
+    let expected = hocon::parse_file(&path).unwrap();
+    let actual = DimensionalConfig::from_file(&path)
+        .unwrap()
+        .selector()
+        .get_config()
+        .unwrap();
+    assert_eq!(
+        actual.get("app.items"),
+        expected.get("app.items").map(convert)
+    );
+    assert_eq!(
+        actual.get_list("app.items").unwrap(),
+        ["base", "one", "two"].map(|s| Value::String(s.into()))
+    );
+}
+
+#[test]
+fn scalar_overwrite_blocks_stale_object_prior() {
+    let source = "x={b=2}\nx=1\nx.a=1";
+    let expected = hocon::parse(source).unwrap();
+    let actual = DimensionalConfig::from_string(source)
+        .unwrap()
+        .selector()
+        .get_config()
+        .unwrap();
+    assert_eq!(actual.get("x"), expected.get("x").map(convert));
+    assert_eq!(actual.get_i64("x.a").unwrap(), 1);
+    assert!(!actual.has("x.b"));
+}

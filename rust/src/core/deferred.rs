@@ -407,22 +407,9 @@ impl Tree {
         let mut full = prefix.to_vec();
         full.push(key.clone());
         if !tail.is_empty() {
-            let index = match self.fields.iter().position(|(name, _)| name == key) {
-                Some(index) => index,
-                None => {
-                    self.fields
-                        .push((key.clone(), Expression::Object(Tree::default())));
-                    self.fields.len() - 1
-                }
-            };
-            if !matches!(self.fields[index].1, Expression::Object(_)) {
-                self.fields[index].1 =
-                    Expression::Object(object_tree(&self.fields[index].1).unwrap_or_default());
-            }
-            if let Expression::Object(child) = &mut self.fields[index].1 {
-                child.assign_at(tail, &full, value)?;
-            }
-            return Ok(());
+            let mut child = Tree::default();
+            child.assign_at(tail, &full, value)?;
+            return self.assign_at(std::slice::from_ref(key), prefix, Expression::Object(child));
         }
         let existing = self
             .fields
@@ -458,9 +445,7 @@ impl Tree {
         if let (Some(mut old), Expression::Object(new)) =
             (existing.as_ref().and_then(object_tree), &value)
         {
-            for (child, value) in &new.fields {
-                old.assign_at(std::slice::from_ref(child), &full, value.clone())?;
-            }
+            old.merge_include(new.clone(), &full)?;
             put(&mut self.fields, key.clone(), Expression::Object(old));
         } else {
             put(&mut self.fields, key.clone(), value);
