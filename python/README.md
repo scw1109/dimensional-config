@@ -2,6 +2,25 @@
 
 The unpublished `dimensional_config` extension uses PyO3 and the existing Rust
 HOCON implementation directly. It requires Python 3.8+, Rust, maturin and pytest.
+
+## Binding choice
+
+Rather than wrapping the Q11 C ABI, PyO3 calls the Rust API directly: this
+lets the extension translate owned Rust values and errors into Python types
+without an additional C handle, buffer and lifetime translation layer. It
+shares the Rust selection implementation rather than reimplementing the rules;
+the pytest suite exercises the shared six-scenario fixture, composition and
+precedence, fallback, typed conversion, includes and substitution timing.
+The tradeoff is tighter coupling to Rust API changes and a wheel that embeds
+the Rust implementation, rather than using Q11's common C integration
+boundary. Binary distribution, compatibility and the vendored parser
+dependency still need decisions before publication; this direct route does not
+establish a stable ABI or complete HOCON parity. See
+[`ADR 0003`](../docs/adr/0003-bindings.md) and
+[`ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
+
+## Build and test
+
 From the repository root, for example:
 
 ```sh
