@@ -18,7 +18,7 @@ cargo build --manifest-path java/jni/Cargo.toml --locked
 mvn test
 ```
 
-Maven's test configuration adds `java/jni/target/debug` to the JVM library
+Maven's test configuration adds `target/debug` to the JVM library
 path. `mvn package` creates a Java-only JAR; it does not bundle the native
 library. For an optimized native library, use
 `cargo build --release --manifest-path java/jni/Cargo.toml --locked`.

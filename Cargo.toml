@@ -1,0 +1,5 @@
+[workspace]
+resolver = "2"
+members = ["rust", "rust/ffi", "rust/node", "python", "java/jni"]
+default-members = ["rust"]
+exclude = ["vendor/hocon-parser"]

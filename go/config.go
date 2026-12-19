@@ -3,8 +3,8 @@ package dimensionalconfig
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../rust/ffi/include
-#cgo linux LDFLAGS: -L${SRCDIR}/../rust/ffi/target/release -ldimensional_config_ffi -Wl,-rpath,${SRCDIR}/../rust/ffi/target/release
-#cgo darwin LDFLAGS: -L${SRCDIR}/../rust/ffi/target/release -ldimensional_config_ffi -Wl,-rpath,${SRCDIR}/../rust/ffi/target/release
+#cgo linux LDFLAGS: -L${SRCDIR}/../target/release -ldimensional_config_ffi -Wl,-rpath,${SRCDIR}/../target/release
+#cgo darwin LDFLAGS: -L${SRCDIR}/../target/release -ldimensional_config_ffi -Wl,-rpath,${SRCDIR}/../target/release
 #include "dimensional_config.h"
 */
 import "C"

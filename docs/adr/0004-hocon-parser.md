@@ -2,7 +2,7 @@
 
 **Status:** Decision deferred; release-readiness blocker.
 
-The current `rust/Cargo.toml` uses `rust/vendor/hocon-parser` by path. It
+The current `rust/Cargo.toml` uses `vendor/hocon-parser` by path. It
 supports the current implementation but the vendored fork blocks publication;
 the historical evaluation and semantic risks are in `rust/SPEC.md`. Q8 must
 hide its types and preserve unresolved selection behavior regardless of the

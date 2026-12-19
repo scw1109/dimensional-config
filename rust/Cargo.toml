@@ -3,13 +3,16 @@ name = "dimensional-config"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Dimension-aware selection and merging of HOCON configuration"
+description = "Dimension-aware selection and merging of configuration"
 repository = "https://github.com/scw1109/dimensional-config"
 keywords = ["config", "configuration", "hocon"]
 categories = ["config"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
-hocon-parser = { path = "vendor/hocon-parser" }
+hocon-parser = { path = "../vendor/hocon-parser" }
 indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"], optional = true }
 toml = { version = "0.8", features = ["preserve_order"], optional = true }

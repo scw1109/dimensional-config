@@ -53,7 +53,7 @@ need to reproduce full include/merge and substitution semantics and is not a
 safe small adapter.
 
 Implemented the extension as a local Apache-2.0 licensed fork under
-`rust/vendor/hocon-parser`, based on the crates.io 1.14.4 source. Its public
+`vendor/hocon-parser`, based on the crates.io 1.14.4 source. Its public
 `Config::without_segments` deletes literal segments directly from its own
 unresolved tree, including the removed key's prior/reset metadata, and
 `Config::copy_segments_to` copies an unresolved leaf and its own prior/reset

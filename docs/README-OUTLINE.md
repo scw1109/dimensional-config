@@ -1,7 +1,8 @@
-# Root README draft outline for Q16
+# Historical root README outline
 
-This is an outline only, not a replacement for the current root README. Q16
-will write and verify the Rust-first README against the actual shipped state.
+This historical planning outline is not a replacement for the
+[root README](../README.md), which now documents the Rust-first layout and
+language quickstarts.
 
 1. **Title and status:** dimensional configuration, Rust core, current maturity
    and supported formats; show badges only when backed by real CI/releases.
@@ -20,5 +21,5 @@ will write and verify the Rust-first README against the actual shipped state.
 8. **Project information:** architecture, changelog, version policy, license
    and release/publishing status.
 
-Q16 must verify a fresh-clone quickstart and documentation links; do not
-invent packages, commands, badges or published versions before they exist.
+Fresh-clone verification and documentation link checks remain release-review
+activities; this outline is not evidence of their completion.
