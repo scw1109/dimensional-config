@@ -12,7 +12,7 @@ categories = ["config"]
 all-features = true
 
 [dependencies]
-hocon-parser = { path = "vendor/hocon-parser" }
+hocon-parser = { path = "../vendor/hocon-parser" }
 indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"], optional = true }
 toml = { version = "0.8", features = ["preserve_order"], optional = true }

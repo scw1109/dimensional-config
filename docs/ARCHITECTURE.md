@@ -25,7 +25,8 @@ retained in `legacy/`. WASM is not implemented.
 
 The root Cargo workspace groups Rust packages under one lockfile and target
 directory. `cargo test` defaults to the core; use `-p` for a binding.
-The vendored parser is an internal dependency, not a stable API or a
+The trimmed parser fork at `vendor/hocon-parser/` is excluded from workspace
+membership and remains an internal path dependency, not a stable API or a
 release-ready upstream dependency. See the [readiness report](PUBLISH-READINESS.md).
 
 Selection overlays matching blocks by weighted rank. Equal-rank conflicts have

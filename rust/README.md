@@ -73,7 +73,7 @@ can work in cases where Java's Typesafe Config access fails. See `SPEC.md` for
 the reference semantics and `LOAD-NOTES.md` for implementation caveats.
 
 The crate uses a locally modified `hocon-parser` fork to preserve unresolved
-values (see `vendor/hocon-parser/FORK.md`). Publishing requires a separately
+values (see [`vendor/hocon-parser/FORK.md`](../vendor/hocon-parser/FORK.md)). Publishing requires a separately
 decided solution for that path dependency; package metadata alone does not make
 the crate publishable.
 

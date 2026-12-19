@@ -5,7 +5,7 @@ No package has been published or authorized for publication by this work.
 ## Blocking decision: HOCON parser
 
 The core has a path dependency on the modified
-[`hocon-parser` fork](../rust/vendor/hocon-parser/FORK.md), with changes
+[`hocon-parser` fork](../vendor/hocon-parser/FORK.md), with changes
 needed for deferred behavior. A local path dependency without a registry
 version cannot be published as a crates.io dependency. An owner must choose
 and resource upstreaming, a maintained versioned fork, or another parser,
