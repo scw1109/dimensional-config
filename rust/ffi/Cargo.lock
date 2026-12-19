@@ -19,6 +19,7 @@ name = "dimensional-config-ffi"
 version = "0.1.0"
 dependencies = [
  "dimensional-config",
+ "serde_json",
 ]
 
 [[package]]

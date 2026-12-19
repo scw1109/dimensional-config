@@ -56,6 +56,10 @@ DcStatus dc_load_file(const char *path, int32_t format, struct DcHandle **out);
 
 DcStatus dc_selector_set(struct DcHandle *handle, const char *key, const char *value);
 
+DcStatus dc_selector_new(struct DcHandle *handle, struct DcHandle **out);
+
+DcStatus dc_get_json(struct DcHandle *handle, char **out);
+
 DcStatus dc_get_i64(struct DcHandle *handle, const char *path, int64_t *out);
 
 DcStatus dc_get_f64(struct DcHandle *handle, const char *path, double *out);

@@ -10,3 +10,4 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 dimensional-config = { path = "..", features = ["json", "toml", "yaml"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
