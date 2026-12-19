@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 dimensional-config = { path = "../rust" }
-pyo3 = { version = "0.22", features = ["extension-module"] }
+pyo3 = { version = "0.29", features = ["extension-module"] }

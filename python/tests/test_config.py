@@ -65,6 +65,12 @@ def test_types_conversion_and_errors():
     with pytest.raises(ValueError):
         dc.loads("dimensions { dimension-keys = [")
 
+def test_nested_python_types_and_unicode():
+    config = dc.loads('''values = [true, false, null, "你好", [1, 2], {name = "é"}]
+        nested { flag = false, text = "雪" }''').selector().get_config()
+    assert config.get_list("values") == [True, False, None, "你好", [1, 2], {"name": "é"}]
+    assert config.to_dict()["nested"] == {"flag": False, "text": "雪"}
+
 
 def test_unresolved_selection_and_file_include(tmp_path):
     (tmp_path / "common.conf").write_text("base = hello\n")
