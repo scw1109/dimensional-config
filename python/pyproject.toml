@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "dimensional-config"
+version = "0.1.0"
+description = "Dimension-aware HOCON configuration"
+requires-python = ">=3.8"
+license = { text = "Apache-2.0" }
+
+[tool.maturin]
+manifest-path = "Cargo.toml"
