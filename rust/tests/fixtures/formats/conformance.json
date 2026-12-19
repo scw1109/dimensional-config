@@ -1,0 +1,13 @@
+{
+  "dimensions": {
+    "dimension-keys": ["env", "region"],
+    "available-dimensions": {"env": ["dev", "prod"], "region": ["us", "eu"]}
+  },
+  "app": {
+    "name": "base", "port": 8000, "enabled": true, "tags": ["one", "two"],
+    "nested": {"keep": "retained"},
+    "dimension:env=prod": {"name": "production", "nested": {"chosen": "prod"}},
+    "dimension:region=eu": {"port": 9000},
+    "dimension:env=prod;region=eu": {"name": "combined"}
+  }
+}

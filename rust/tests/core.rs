@@ -1,5 +1,8 @@
-use dimensional_config::core::{Config, FormatAdapter, HoconAdapter, Object, Value};
+use dimensional_config::core::{Config, Object, Value};
+#[cfg(feature = "hocon")]
+use dimensional_config::core::{FormatAdapter, HoconAdapter};
 
+#[cfg(feature = "hocon")]
 #[test]
 fn adapter_preserves_order_types_and_literal_paths() {
     let config = HoconAdapter
@@ -30,10 +33,22 @@ fn adapter_preserves_order_types_and_literal_paths() {
 
 #[test]
 fn fallback_merges_objects_and_preserves_priority_and_order() {
-    let high = HoconAdapter.parse("a { x=1 }\nb=2").unwrap();
-    let low = HoconAdapter
-        .parse("a { x=3, y=4 }\nb { z=5 }\nc=6")
-        .unwrap();
+    let mut high_a = Object::new();
+    high_a.insert("x".into(), Value::Number("1".into()));
+    let mut high = Object::new();
+    high.insert("a".into(), Value::Object(high_a));
+    high.insert("b".into(), Value::Number("2".into()));
+    let mut low_a = Object::new();
+    low_a.insert("x".into(), Value::Number("3".into()));
+    low_a.insert("y".into(), Value::Number("4".into()));
+    let mut low_b = Object::new();
+    low_b.insert("z".into(), Value::Number("5".into()));
+    let mut low = Object::new();
+    low.insert("a".into(), Value::Object(low_a));
+    low.insert("b".into(), Value::Object(low_b));
+    low.insert("c".into(), Value::Number("6".into()));
+    let high = Config::new(high);
+    let low = Config::new(low);
     let result = high.with_fallback(&low);
     assert_eq!(result.get_i64(&["a", "x"]).unwrap(), 1);
     assert_eq!(result.get_i64(&["a", "y"]).unwrap(), 4);
@@ -66,6 +81,7 @@ fn object_replacement_does_not_change_order() {
     assert!(config.get_string(&["missing"]).is_err());
 }
 
+#[cfg(feature = "hocon")]
 #[test]
 fn adapter_file_includes() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -75,6 +91,7 @@ fn adapter_file_includes() {
     assert!(!config.get_bool(&["app2", "enable"]).unwrap());
 }
 
+#[cfg(feature = "hocon")]
 #[test]
 fn core_selector_java_fixture_precedence_and_fallback() {
     use dimensional_config::core::DimensionalConfig;
@@ -97,19 +114,19 @@ fn core_selector_java_fixture_precedence_and_fallback() {
 
 #[test]
 fn integer_access_retains_precision_and_matches_hocon_whole_decimals() {
-    let config = HoconAdapter
-        .parse(
-            r#"
-            whole = "9007199254740993.0"
-            fractional = "4503599627370496.5"
-            min = "-9223372036854775808.0"
-            overflow = "9223372036854775808.0"
-            exponent = "1e3"
-            huge = "1e2147483647"
-            zero = "0e2147483647"
-            "#,
-        )
-        .unwrap();
+    let mut root = Object::new();
+    for (key, value) in [
+        ("whole", "9007199254740993.0"),
+        ("fractional", "4503599627370496.5"),
+        ("min", "-9223372036854775808.0"),
+        ("overflow", "9223372036854775808.0"),
+        ("exponent", "1e3"),
+        ("huge", "1e2147483647"),
+        ("zero", "0e2147483647"),
+    ] {
+        root.insert(key.into(), Value::String(value.into()));
+    }
+    let config = Config::new(root);
     assert_eq!(config.get_i64(&["whole"]).unwrap(), 9_007_199_254_740_993);
     assert_eq!(config.get_i64(&["min"]).unwrap(), i64::MIN);
     assert_eq!(config.get_i64(&["exponent"]).unwrap(), 1000);
@@ -119,6 +136,7 @@ fn integer_access_retains_precision_and_matches_hocon_whole_decimals() {
     }
 }
 
+#[cfg(feature = "hocon")]
 #[test]
 fn eager_core_adapter_cannot_replace_unresolved_selection() {
     let input = r#"

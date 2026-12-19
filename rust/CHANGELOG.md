@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add opt-in JSON, TOML and YAML adapters for the resolved core API, format
+  fixtures, diagnostics and dependency license audit. The default `hocon`
+  feature controls the core HOCON adapter; the existing HOCON-backed APIs
+  continue to require the parser even when default features are disabled.
 - Add an experimental ordered core value tree, typed literal-path access,
   HOCON adapter, and resolved-tree dimensional selector.
 - The top-level API now uses crate-owned `Config` and `core::Value` types, and
