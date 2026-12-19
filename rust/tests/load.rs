@@ -28,7 +28,7 @@ fn simple_fixture_loads_and_strips_ranked_leaves() {
         .iter()
         .any(|i| i.item.pattern() == "network=internal;environment=stage"
             && i.path.last().unwrap() == "key-k1"
-            && i.value.as_str() == Some("internal-stage")));
+            && i.value.as_ref().and_then(|v| v.as_str()) == Some("internal-stage")));
     assert!(config.base.get_bool("debug").unwrap());
     assert_eq!(config.base.get_string("key-k1").unwrap(), "default");
     assert!(!config.base.has("dimensions"));
@@ -154,20 +154,17 @@ fn project1_includes_merge_blocks_and_strip_all() {
 
 #[test]
 fn unresolved_no_dimension_and_base_are_preserved() {
-    let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);
-    let plain = hocon::parse_string_with_options("a = ${missing}", options.clone()).unwrap();
+    let plain = dimensional_config::Config::from_string_unresolved("a = ${missing}").unwrap();
     let config = DimensionalConfig::from_config(plain.clone()).unwrap();
     assert_eq!(config.base, plain);
     assert!(!config.base.is_resolved());
     let dimensional =
-        hocon::parse_string_with_options("dimensions {} \na = ${missing}", options).unwrap();
+        dimensional_config::Config::from_string_unresolved("dimensions {} \na = ${missing}")
+            .unwrap();
     let dimensional = DimensionalConfig::from_config(dimensional).unwrap();
     assert!(!dimensional.base.is_resolved());
     assert!(!dimensional.base.has("dimensions"));
-    assert!(dimensional
-        .base
-        .resolve(hocon::ResolveOptions::defaults())
-        .is_err());
+    assert!(dimensional.base.resolve().is_err());
 }
 
 #[test]
@@ -186,10 +183,7 @@ fn unresolved_leaf_relocation_and_base_resolution_preserve_history() {
     assert!(!config.base.is_resolved());
     assert_eq!(config.items.len(), 2);
     assert!(!config.base.has(r#""dimension:env=dev""#));
-    let resolved = config
-        .base
-        .resolve(hocon::ResolveOptions::defaults())
-        .unwrap();
+    let resolved = config.base.resolve().unwrap();
     assert_eq!(resolved.get_string("greeting").unwrap(), "hello world");
     assert_eq!(resolved.get_string("n").unwrap(), "12");
     let source = vec!["dimension:env=dev".into(), "msg".into()];
@@ -199,11 +193,7 @@ fn unresolved_leaf_relocation_and_base_resolution_preserve_history() {
         .copy_segments_to(&source, &config.base, &destination)
         .unwrap();
     assert_eq!(
-        moved
-            .resolve(hocon::ResolveOptions::defaults())
-            .unwrap()
-            .get_string("selected.msg")
-            .unwrap(),
+        moved.resolve().unwrap().get_string("selected.msg").unwrap(),
         "selected world"
     );
     assert!(config.original.has(r#""dimension:env=dev".msg"#));

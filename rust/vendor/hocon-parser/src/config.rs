@@ -43,6 +43,14 @@ impl PartialEq for Config {
 }
 
 impl Config {
+    /// Copy the deferred tree, including prior assignments and reset markers.
+    #[doc(hidden)]
+    pub fn snapshot_deferred_tree(&self) -> crate::resolver::ResObj {
+        self.unresolved_tree
+            .clone()
+            .unwrap_or_else(|| crate::resolver::hocon_map_to_res_obj(&self.root))
+    }
+
     /// Return a copy without the literal path, preserving unresolved nodes and history.
     pub fn without_segments(&self, path: &[String]) -> Config {
         fn remove(obj: &mut crate::resolver::ResObj, path: &[String]) {
@@ -200,9 +208,8 @@ impl Config {
         let resolved = !crate::resolver::contains_placeholders_in_hocon_map(&root);
         // Keep the ResObj in unresolved_tree if either:
         // - There are placeholders (resolved=false), OR
-        // - There are prior_values anywhere in the tree (composition barrier info
-        //   for future with_fallback calls). This ensures barriers survive when
-        //   the merged config is placeholder-free.
+        // - There are prior_values or reset markers anywhere in the tree
+        //   (composition history for future with_fallback calls and snapshots).
         let has_priors = crate::resolver::res_obj_has_priors(&tree);
         Self {
             root,

@@ -12,4 +12,10 @@ unresolved values and their history. Copying replaces non-object destination
 ancestors when creating a nested path. See `../../LOAD-NOTES.md` for the rationale
 and limitations.
 
+The fork also exposes a hidden deferred-tree snapshot and placeholder
+construction/access methods for lossless conversion into the crate-owned
+experimental deferred IR. Resolution still delegates to the parser resolver.
+The fork exposes its properties parser as a hidden adapter hook for the
+experimental owned HOCON include builder.
+
 The upstream Apache License 2.0 is retained unchanged in `LICENSE`.

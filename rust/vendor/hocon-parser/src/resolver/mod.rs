@@ -148,11 +148,11 @@ fn save_fallback_prior(result: &mut types::ResObj, k: &str, prior: types::Resolv
     }
 }
 
-/// Returns true if `obj` or any nested ResObj contains prior_values entries.
+/// Returns true if `obj` or any nested ResObj contains history or reset markers.
 /// Used by `Config::new_from_res_obj` to determine whether to keep the
 /// unresolved_tree for composition-barrier tracking across future with_fallback calls.
 pub(crate) fn res_obj_has_priors(obj: &ResObj) -> bool {
-    if !obj.prior_values.is_empty() {
+    if !obj.prior_values.is_empty() || !obj.reset_keys.is_empty() {
         return true;
     }
     obj.fields.values().any(|v| match v {

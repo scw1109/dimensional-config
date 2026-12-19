@@ -127,6 +127,28 @@ pub struct SubstPlaceholder {
     pub prefix_len: usize,
 }
 
+impl SubstPlaceholder {
+    /// Construct a placeholder for lossless transfer across the adapter.
+    #[doc(hidden)]
+    pub fn from_parts(
+        segments: Vec<Segment>,
+        optional: bool,
+        known_absent: bool,
+        list_suffix: bool,
+        line: usize,
+        col: usize,
+        prefix_len: usize,
+    ) -> Self {
+        Self { segments, optional, known_absent, list_suffix, line, col, prefix_len }
+    }
+
+    /// Whether this is the internal absent self-reference marker.
+    #[doc(hidden)]
+    pub fn known_absent(&self) -> bool {
+        self.known_absent
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ConcatPlaceholder {
     pub nodes: Vec<ResolverValue>,
