@@ -18,6 +18,11 @@ with `dc_handle_free`. A handle contains its own mutable selector: set replaces
 the value for a dimension, and selection follows the Rust core's semantics
 (including silently ignoring unknown names/values). Getters apply the current
 selector each time. For independent selections load independent handles.
+Alternatively, `dc_selector_new` creates an independent selector from a handle,
+with no selected values; it remains valid after the original handle is freed.
+`dc_get_json` returns the entire selected object as JSON, preserving number text
+when valid JSON; it fails for numbers JSON cannot represent. Its result follows
+the same ownership rules as `dc_get_string`.
 String results are newly allocated and must be freed exactly once with
 `dc_string_free`, never `free`. Both free functions accept NULL. Do not use a
 handle or string after freeing it, pass pointers from elsewhere to these free

@@ -144,6 +144,61 @@ pub unsafe extern "C" fn dc_selector_set(
     })
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn dc_selector_new(
+    handle: *mut DcHandle,
+    out: *mut *mut DcHandle,
+) -> DcStatus {
+    boundary(|| {
+        let out = output(out)?;
+        *out = ptr::null_mut();
+        let handle = output(handle)?;
+        *out = Box::into_raw(Box::new(DcHandle {
+            config: handle.config.clone(),
+            values: HashMap::new(),
+        }));
+        Ok(())
+    })
+}
+
+fn json_value(value: &core::Value) -> std::result::Result<serde_json::Value, String> {
+    Ok(match value {
+        core::Value::Null => serde_json::Value::Null,
+        core::Value::Bool(v) => (*v).into(),
+        core::Value::Number(v) => serde_json::Value::Number(
+            v.parse()
+                .map_err(|e| format!("invalid JSON number {v}: {e}"))?,
+        ),
+        core::Value::String(v) => v.clone().into(),
+        core::Value::Array(v) => serde_json::Value::Array(
+            v.iter()
+                .map(json_value)
+                .collect::<std::result::Result<_, _>>()?,
+        ),
+        core::Value::Object(v) => serde_json::Value::Object(
+            v.iter()
+                .map(|(k, v)| Ok((k.to_owned(), json_value(v)?)))
+                .collect::<std::result::Result<_, String>>()?,
+        ),
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dc_get_json(handle: *mut DcHandle, out: *mut *mut c_char) -> DcStatus {
+    boundary(|| {
+        let out = output(out)?;
+        *out = ptr::null_mut();
+        let config = selected(handle)?;
+        let value = json_value(&core::Value::Object(config.root().clone()))
+            .map_err(|e| fail(DcStatus::AccessError, e))?;
+        let json = serde_json::to_string(&value).map_err(|e| fail(DcStatus::AccessError, e))?;
+        *out = CString::new(json)
+            .map_err(|e| fail(DcStatus::AccessError, e))?
+            .into_raw();
+        Ok(())
+    })
+}
+
 unsafe fn selected(handle: *mut DcHandle) -> Result<core::Config> {
     let handle = output(handle)?;
     let mut selector = handle.config.selector();
