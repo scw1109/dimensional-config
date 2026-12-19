@@ -2,7 +2,50 @@
 //!
 //! Derived from the Apache-2.0 licensed hocon-parser fork's
 //! `resolver/fold_self_ref.rs` (Copyright 2026 1o1 Co. Ltd.).
-use super::{Expression, Tree, Value};
+use super::{Error, Expression, Tree, Value};
+
+const MAX_SELF_REF_CHAIN_DEPTH: usize = 1000;
+
+fn depth_bound(value: &Expression, replacement_depth: usize, key: Option<&[String]>) -> usize {
+    let mut pending = vec![(value, 1usize, false)];
+    let mut deepest = 0;
+    while let Some((node, depth, inside_object)) = pending.pop() {
+        if let (Some(key), Expression::Substitution(sub)) = (key, node) {
+            if target(sub, key, !inside_object) {
+                deepest = deepest.max(depth.saturating_sub(1).saturating_add(replacement_depth));
+                continue;
+            }
+        }
+        deepest = deepest.max(depth);
+        match node {
+            Expression::Concat { nodes, .. } | Expression::Array(nodes) => {
+                pending.extend(nodes.iter().map(|node| (node, depth + 1, inside_object)));
+            }
+            Expression::Object(tree) => {
+                pending.extend(tree.fields.iter().map(|(_, node)| (node, depth + 1, true)));
+            }
+            _ => {}
+        }
+    }
+    deepest
+}
+
+fn check_fold_depth(
+    value: &Expression,
+    key: &[String],
+    old: Option<&Expression>,
+) -> Result<(), Error> {
+    if let Some(old) = old {
+        let old_depth = depth_bound(old, 0, None);
+        if depth_bound(value, old_depth, Some(key)) > MAX_SELF_REF_CHAIN_DEPTH {
+            return Err(Error(format!(
+                "self-referential value too deep to resolve: {}",
+                key.join(".")
+            )));
+        }
+    }
+    Ok(())
+}
 
 enum Navigation {
     Found(Expression),
@@ -60,25 +103,26 @@ pub(super) fn fold_or_skip_prior(
     prior: &Expression,
     key: &[String],
     old: Option<&Expression>,
-) -> Option<Expression> {
+) -> Result<Option<Expression>, Error> {
+    check_fold_depth(prior, key, old)?;
     if !contains_self_ref(prior, key, true) {
-        return Some(prior.clone());
+        return Ok(Some(prior.clone()));
     }
     if let (Expression::Substitution(sub), Some(old)) = (prior, old) {
         let path = reference_path(sub);
         if target(sub, key, true) && path.len() > key.len() {
             match navigate(old, &path[key.len()..]) {
-                Navigation::Missing if sub.optional => return Some(old.clone()),
+                Navigation::Missing if sub.optional => return Ok(Some(old.clone())),
                 Navigation::Found(Expression::Object(top)) => {
                     if let Expression::Object(base) = old {
-                        return Some(Expression::Object(merge_prior_layers(base, &top)));
+                        return Ok(Some(Expression::Object(merge_prior_layers(base, &top))));
                     }
                 }
                 _ => {}
             }
         }
     }
-    fold(prior, key, old, true)
+    Ok(fold(prior, key, old, true))
 }
 
 fn merge_prior_layers(base: &Tree, top: &Tree) -> Tree {
@@ -97,6 +141,33 @@ fn merge_prior_layers(base: &Tree, top: &Tree) -> Tree {
     }
     result.reset_keys.extend(top.reset_keys.iter().cloned());
     result
+}
+
+// Included-object merging is still performed by the HOCON adapter. Keep this
+// owned-tree equivalent available for the future core assignment builder.
+#[allow(dead_code)]
+pub(super) fn fold_nested_self_refs(value: &Expression, prefix: &[String]) -> Expression {
+    let Expression::Object(tree) = value else {
+        return value.clone();
+    };
+    let mut result = tree.clone();
+    for (key, field) in &mut result.fields {
+        let mut path = prefix.to_vec();
+        path.push(key.clone());
+        let nested = fold_nested_self_refs(field, &path);
+        *field = if contains_self_ref(&nested, &path, true) {
+            match tree.prior_values.iter().find(|(name, _)| name == key) {
+                Some((_, prior)) => {
+                    let prior = fold_nested_self_refs(prior, &path);
+                    fold(&nested, &path, Some(&prior), true).unwrap_or(nested)
+                }
+                None => nested,
+            }
+        } else {
+            nested
+        };
+    }
+    Expression::Object(result)
 }
 
 fn fold(
@@ -238,7 +309,9 @@ mod tests {
     fn no_old_folds_optional_and_rejects_required_nested_references() {
         let key = vec!["x".into()];
         let expression = Expression::Array(vec![substitution(&["x"], true)]);
-        let folded = fold_or_skip_prior(&expression, &key, None).unwrap();
+        let folded = fold_or_skip_prior(&expression, &key, None)
+            .unwrap()
+            .unwrap();
         assert!(
             matches!(folded, Expression::Array(values) if matches!(&values[0], Expression::Substitution(s) if s.known_absent))
         );
@@ -247,6 +320,7 @@ mod tests {
             &key,
             None
         )
+        .unwrap()
         .is_none());
     }
 
@@ -258,7 +332,7 @@ mod tests {
             ..Tree::default()
         });
         assert_eq!(
-            fold_or_skip_prior(&expression, &key, None),
+            fold_or_skip_prior(&expression, &key, None).unwrap(),
             Some(expression)
         );
     }
@@ -275,13 +349,53 @@ mod tests {
             line: 1,
             column: 1,
         };
-        let mut prior = fold_or_skip_prior(&piece, &key, None).unwrap();
+        let mut prior = fold_or_skip_prior(&piece, &key, None).unwrap().unwrap();
         for _ in 0..100 {
-            prior = fold_or_skip_prior(&piece, &key, Some(&prior)).unwrap();
+            prior = fold_or_skip_prior(&piece, &key, Some(&prior))
+                .unwrap()
+                .unwrap();
         }
         assert!(
             matches!(prior, Expression::Concat { nodes, .. } if nodes.len() == 102 && !nodes.iter().any(|node| matches!(node, Expression::Concat { .. })))
         );
+    }
+
+    #[test]
+    fn fold_rejects_depth_beyond_vendor_limit() {
+        let key = vec!["x".into()];
+        let mut old = Expression::Value(Value::Null);
+        for _ in 0..MAX_SELF_REF_CHAIN_DEPTH {
+            old = Expression::Array(vec![old]);
+        }
+        let expression = Expression::Array(vec![substitution(&["x"], false)]);
+        assert!(fold_or_skip_prior(&expression, &key, Some(&old)).is_err());
+        assert!(fold_or_skip_prior(&Expression::Value(Value::Null), &key, Some(&old)).is_ok());
+    }
+
+    #[test]
+    fn nested_fields_use_their_own_prior_history() {
+        let input = Expression::Object(Tree {
+            fields: vec![(
+                "inner".into(),
+                Expression::Object(Tree {
+                    fields: vec![(
+                        "x".into(),
+                        Expression::Array(vec![substitution(&["inner", "x"], false)]),
+                    )],
+                    prior_values: vec![(
+                        "x".into(),
+                        Expression::Value(Value::String("old".into())),
+                    )],
+                    ..Tree::default()
+                }),
+            )],
+            ..Tree::default()
+        });
+        let folded = fold_nested_self_refs(&input, &[]);
+        assert!(matches!(folded, Expression::Object(root)
+            if matches!(&root.fields[0].1, Expression::Object(inner)
+                if matches!(&inner.fields[0].1, Expression::Array(nodes)
+                    if nodes == &vec![Expression::Value(Value::String("old".into()))]))));
     }
 
     #[test]
@@ -307,7 +421,7 @@ mod tests {
             column: 1,
         };
         assert!(
-            matches!(fold_or_skip_prior(&next, &key, Some(&old)).unwrap(),
+            matches!(fold_or_skip_prior(&next, &key, Some(&old)).unwrap().unwrap(),
             Expression::Concat { nodes, .. } if matches!(&nodes[0], Expression::Concat { .. }))
         );
     }
@@ -331,6 +445,7 @@ mod tests {
             &["x".into()],
             Some(&Expression::Object(base)),
         )
+        .unwrap()
         .unwrap();
         assert!(matches!(folded, Expression::Object(tree)
             if tree.fields.iter().any(|(k, _)| k == "a")
@@ -355,7 +470,11 @@ mod tests {
             let higher = DeferredConfig::parse(higher).unwrap();
             let lower = DeferredConfig::parse(lower).unwrap();
             let actual = DeferredConfig {
-                root: higher.root.clone().with_fallback(lower.root.clone()),
+                root: higher
+                    .root
+                    .clone()
+                    .with_fallback(lower.root.clone())
+                    .unwrap(),
             }
             .resolve_core_with_env(&HashMap::new())
             .unwrap();
@@ -385,7 +504,11 @@ mod tests {
         let higher = DeferredConfig::parse("nested { items += upper }").unwrap();
         let lower = DeferredConfig::parse("nested { items += lower }").unwrap();
         let core = DeferredConfig {
-            root: higher.root.clone().with_fallback(lower.root.clone()),
+            root: higher
+                .root
+                .clone()
+                .with_fallback(lower.root.clone())
+                .unwrap(),
         }
         .resolve_core_with_env(&HashMap::new())
         .unwrap();

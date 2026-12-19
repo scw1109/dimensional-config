@@ -156,7 +156,7 @@ impl DeferredConfig {
             }
         }
         Ok(Self {
-            root: overlay.with_fallback(base),
+            root: overlay.with_fallback(base)?,
         })
     }
 
@@ -253,7 +253,7 @@ impl Tree {
         }
     }
 
-    fn with_fallback(self, mut fallback: Tree) -> Tree {
+    fn with_fallback(self, mut fallback: Tree) -> Result<Tree, Error> {
         for (key, higher) in self.fields {
             let old_prior = self
                 .prior_values
@@ -268,7 +268,7 @@ impl Tree {
                     .is_some_and(|(_, v)| !matches!(v, Expression::Object(_)));
                 match (higher, &fallback.fields[index].1) {
                     (Expression::Object(higher), Expression::Object(lower)) if !barrier => {
-                        let merged = higher.with_fallback(lower.clone());
+                        let merged = higher.with_fallback(lower.clone())?;
                         fallback.fields.remove(index);
                         fallback
                             .fields
@@ -282,7 +282,7 @@ impl Tree {
                                 &lower,
                                 std::slice::from_ref(&key),
                                 None,
-                            ) {
+                            )? {
                                 fallback.prior_values.push((key.clone(), prior));
                             }
                         }
@@ -295,7 +295,7 @@ impl Tree {
                 put(&mut fallback.prior_values, key, prior);
             }
         }
-        fallback
+        Ok(fallback)
     }
 }
 
