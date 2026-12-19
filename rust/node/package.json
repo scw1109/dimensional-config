@@ -1,0 +1,12 @@
+{
+  "name": "dimensional-config-node",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test/*.test.js",
+    "example": "node examples/basic.js"
+  },
+  "engines": { "node": ">=18" }
+}
