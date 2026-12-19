@@ -9,7 +9,7 @@ go test ./...
 go run ./examples/selection
 ```
 
-The example prints `welcome`. The build uses the release shared library under `rust/ffi/target/release` and embeds its absolute build-time path as an rpath. Build the native library first, and keep it at that path at runtime; when distributing a binary, arrange a compatible library and loader path for the deployment environment. The checked-in cgo linker settings support Linux and macOS, not Windows. Rebuild the native library after updating the source.
+The example prints `welcome`. The build uses the release shared library under `target/release` and embeds its absolute build-time path as an rpath. Build the native library first, and keep it at that path at runtime; when distributing a binary, arrange a compatible library and loader path for the deployment environment. The checked-in cgo linker settings support Linux and macOS, not Windows. Rebuild the native library after updating the source.
 
 `Load(path, format)` reads a file (HOCON supports relative includes); `LoadString` reads text. Formats are `HOCON`, `JSON`, `TOML`, and `YAML`. `Selector` creates an independent selector, `Set` changes a dimension, and `GetInt`, `GetFloat`, `GetBool`, and `GetString` query it. Close every config and selector with `defer c.Close()`; selectors remain valid after their parent is closed. Calls on a handle are serialized and Close is idempotent. Paths are dot-separated literal segments, so keys containing dots cannot be addressed by getters. Unknown dimensions and values are silently ignored by the core. HOCON substitutions resolve during loading, before selection.
 

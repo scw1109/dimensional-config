@@ -1,6 +1,6 @@
 # C ABI
 
-Build from `rust/ffi` with `cargo build --release`. This produces the platform's
+Build from the repository root with `cargo build --release -p dimensional-config-ffi`. This produces the platform's
 shared and static libraries; link C clients against `dimensional_config_ffi`
 and include `include/dimensional_config.h`. Regenerate the checked-in header
 with `cbindgen --config cbindgen.toml --crate dimensional-config-ffi --output include/dimensional_config.h`.
