@@ -2,12 +2,12 @@
 
 ## Runtime differential evidence
 
-Java: OpenJDK 8, Typesafe Config 1.3.1 and the repository's Java sources.
+Java: OpenJDK 8, Typesafe Config 1.3.1 and the legacy Java sources.
 From the repository root, with the jar downloaded from Maven Central:
 
 ```sh
 mkdir -p /tmp/opencode/quest8-classes
-javac -cp /tmp/opencode/m2/com/typesafe/config/1.3.1/config-1.3.1.jar -d /tmp/opencode/quest8-classes src/main/java/com/github/scw1109/config/*.java rust/probes/LoadProbe.java
+javac -cp /tmp/opencode/m2/com/typesafe/config/1.3.1/config-1.3.1.jar -d /tmp/opencode/quest8-classes legacy/src/main/java/com/github/scw1109/config/*.java rust/probes/LoadProbe.java
 java -cp /tmp/opencode/quest8-classes:/tmp/opencode/m2/com/typesafe/config/1.3.1/config-1.3.1.jar com.github.scw1109.config.LoadProbe legacy/src/test/resources/project1/project1.conf
 cargo test --manifest-path rust/Cargo.toml --test load -- --nocapture
 ```
