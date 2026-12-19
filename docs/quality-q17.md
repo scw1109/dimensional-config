@@ -9,8 +9,25 @@ cargo +nightly fuzz run selector -- -max_total_time=30
 
 These are short smoke runs, not evidence that a parser is safe. Fuzzing accepts
 only UTF-8 input; the selector target also exercises a valid fixed configuration.
-On the development host both commands failed to build `libfuzzer-sys` because
-no C++ compiler (`c++`) is installed. Neither target has a clean run yet.
+The development host had no C++ compiler installed. A local compiler was
+assembled without privilege by extracting Ubuntu `g++-13-x86-64-linux-gnu`
+and `libstdc++-13-dev` packages under `/tmp/opencode/q17-cxx`. To use it on
+that host, set `CXX` to its `usr/bin/x86_64-linux-gnu-g++-13`, `CXXFLAGS` to
+the extracted compiler program and C++ header paths plus the system GCC 13
+include path, and `LIBRARY_PATH` to a temporary directory containing a
+`libstdc++.so` symlink to the system `libstdc++.so.6`. With this setup on
+2026-12-19, both commands above exited successfully: parsers completed 28,878
+executions in 31 seconds and selector completed 12,579 in 31 seconds. Both
+started with empty corpora and ran concurrently; this is only a smoke test.
+
+## Audit status
+
+`cargo audit` on 2026-12-19 scanned the workspace lockfile and exited 1:
+`pyo3` 0.22.6 has RUSTSEC-2026-0177 (fixed in 0.29.0) and
+RUSTSEC-2025-0020 (fixed in 0.24.1). It also warned that `unsafe-libyaml`
+0.2.11 is unmaintained (RUSTSEC-2024-0449). These findings are **not waived**:
+upgrading the Python binding and replacing the YAML dependency require follow-up
+and validation. No clean audit is claimed.
 
 ## Benchmark method
 

@@ -5,6 +5,7 @@ on:
     paths:
       - 'rust/**'
       - 'fuzz/**'
+      - 'docs/quality-q17.md'
       - 'vendor/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'rust/**'
       - 'fuzz/**'
+      - 'docs/quality-q17.md'
       - 'vendor/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
