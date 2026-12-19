@@ -29,6 +29,9 @@ use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
+/// Format-independent ordered values and accessors.
+pub mod core;
+
 /// Errors returned while loading a dimensional configuration.
 #[derive(Debug)]
 pub enum LoadError {
@@ -225,10 +228,7 @@ impl DimensionalConfigSelector<'_> {
             if leaf.item.matches(&index) {
                 let mut destination = leaf.path.clone();
                 let expected = format!("dimension:{}", leaf.item.pattern());
-                let Some(position) = destination
-                    .iter()
-                    .position(|s| s == &expected)
-                else {
+                let Some(position) = destination.iter().position(|s| s == &expected) else {
                     continue;
                 };
                 destination.remove(position);

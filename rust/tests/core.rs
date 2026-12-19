@@ -1,0 +1,96 @@
+use dimensional_config::core::{Config, FormatAdapter, HoconAdapter, Object, Value};
+
+#[test]
+fn adapter_preserves_order_types_and_literal_paths() {
+    let config = HoconAdapter
+        .parse(
+            r#"first = 9007199254740993
+            "a.b" { enabled = true, list = [null, 2, hello] }
+            last = "3.5"
+        "#,
+        )
+        .unwrap();
+    assert_eq!(
+        config.root().iter().map(|(k, _)| k).collect::<Vec<_>>(),
+        ["first", "a.b", "last"]
+    );
+    assert_eq!(config.get_i64(&["first"]).unwrap(), 9_007_199_254_740_993);
+    assert!(config.get_bool(&["a.b", "enabled"]).unwrap());
+    assert_eq!(config.get_f64(&["last"]).unwrap(), 3.5);
+    assert!(config.get(&["a", "b"]).is_none());
+    assert_eq!(
+        config.get(&["a.b", "list"]),
+        Some(&Value::Array(vec![
+            Value::Null,
+            Value::Number("2".into()),
+            Value::String("hello".into())
+        ]))
+    );
+}
+
+#[test]
+fn fallback_merges_objects_and_preserves_priority_and_order() {
+    let high = HoconAdapter.parse("a { x=1 }\nb=2").unwrap();
+    let low = HoconAdapter
+        .parse("a { x=3, y=4 }\nb { z=5 }\nc=6")
+        .unwrap();
+    let result = high.with_fallback(&low);
+    assert_eq!(result.get_i64(&["a", "x"]).unwrap(), 1);
+    assert_eq!(result.get_i64(&["a", "y"]).unwrap(), 4);
+    assert_eq!(result.get_i64(&["b"]).unwrap(), 2);
+    assert_eq!(
+        result.root().iter().map(|(k, _)| k).collect::<Vec<_>>(),
+        ["a", "b", "c"]
+    );
+    assert_eq!(
+        result.get_config(&["a"]).unwrap().get_i64(&["y"]).unwrap(),
+        4
+    );
+}
+
+#[test]
+fn object_replacement_does_not_change_order() {
+    let mut object = Object::new();
+    object.insert("x".into(), Value::Bool(true));
+    object.insert("y".into(), Value::Null);
+    assert_eq!(
+        object.insert("x".into(), Value::Bool(false)),
+        Some(Value::Bool(true))
+    );
+    let config = Config::new(object);
+    assert!(!config.get_bool(&["x"]).unwrap());
+    assert_eq!(
+        config.root().iter().map(|(k, _)| k).collect::<Vec<_>>(),
+        ["x", "y"]
+    );
+    assert!(config.get_string(&["missing"]).is_err());
+}
+
+#[test]
+fn adapter_file_includes() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/project1/project1.conf");
+    let config = HoconAdapter.parse_file(&path).unwrap();
+    assert!(!config.get_bool(&["app1", "enable"]).unwrap());
+    assert!(!config.get_bool(&["app2", "enable"]).unwrap());
+}
+
+#[test]
+fn core_selector_java_fixture_precedence_and_fallback() {
+    use dimensional_config::core::DimensionalConfig;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/test/resources/simple-dimensional-config.conf");
+    let config = DimensionalConfig::from_config(HoconAdapter.parse_file(&path).unwrap()).unwrap();
+    let selected = config
+        .selector()
+        .set("environment", "stage")
+        .set("cluster", "east")
+        .set("network", "internal")
+        .get_config()
+        .unwrap();
+    assert_eq!(selected.get_string(&["key-k1"]).unwrap(), "internal-stage");
+    assert_eq!(selected.get_string(&["testing", "a"]).unwrap(), "1");
+    assert_eq!(selected.get_string(&["testing", "b"]).unwrap(), "4");
+    assert_eq!(selected.get_string(&["testing", "c"]).unwrap(), "3");
+    assert!(selected.get_bool(&["debug"]).unwrap());
+}

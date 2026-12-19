@@ -42,6 +42,17 @@ values (see `vendor/hocon-parser/FORK.md`). Publishing requires a separately
 decided solution for that path dependency; package metadata alone does not make
 the crate publishable.
 
+### Experimental core API
+
+`dimensional_config::core` contains an ordered value tree, typed access using
+literal path segments, a format adapter trait, and a selector for **resolved**
+trees. For example, `config.get_string(&["server", "host"])` accesses a nested
+key, while `config.get_string(&["server.host"])` accesses a literal dotted key.
+The HOCON adapter resolves during parsing, so this experimental API does not yet
+replace `DimensionalConfig::from_string_unresolved`: it cannot preserve
+substitutions or assignment history through selection. The existing top-level
+API still exposes HOCON types; migrating it is pending.
+
 ```sh
 cargo test --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
