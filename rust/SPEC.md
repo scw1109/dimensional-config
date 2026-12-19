@@ -15,13 +15,13 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   The setter retains only list-valued map entries; it does not independently
   validate agreement with `dimension-keys`. Defaults are empty collections.
   [Source: `DimensionalConfig` constructor, `DefinedDimensions` fields and
-  setters; fixture: `src/test/resources/simple-dimensional-config.conf`.]
+  setters; fixture: `legacy/src/test/resources/simple-dimensional-config.conf`.]
 * If `hasPath("dimensions")` is false, selection returns the original `Config`
   unchanged, including its resolution state; `set` has no effect. A null path
   is not considered present by Typesafe Config. [Source: `DimensionalConfig`
   constructor; `DimensionalConfigSelector.getConfig`; test and fixture:
   `src/test/java/com/github/scw1109/config/NoDimensionConfigTest.java`,
-  `src/test/resources/no-dimension-config.conf`.]
+  `legacy/src/test/resources/no-dimension-config.conf`.]
 * Otherwise, scan `originalConfig.entrySet()` (flattened non-object leaves)
   for path strings **containing** `dimension:`; distinct full leaf paths are
   parsed, sorted, and later removed from base through the closing quote after
@@ -30,7 +30,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   occurrences outside the intended quoted segment and nested dimension blocks
   are not validated and may behave unexpectedly. [Source: `DimensionalConfig`
   constructor, `collectDimensionItems`, `buildConfigWithoutDimension`;
-  `src/test/resources/servant/application.conf`.]
+  `legacy/src/test/resources/servant/application.conf`.]
 * Intended path segment syntax is quoted `"dimension:key=value;key2=value2"`,
   with literal semicolons and equals signs and no trimming or escaping by the
   dimension parser. It takes text between the first `dimension:` and next
@@ -38,7 +38,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   0 and 1; duplicate keys overwrite earlier pairs. Order of pairs does not
   matter to index calculation but the original text is retained as the pattern.
   [Source: `DimensionalConfig.parseDimension`; fixture:
-  `src/test/resources/simple-dimensional-config.conf`.]
+  `legacy/src/test/resources/simple-dimensional-config.conf`.]
 
 ## Index, matching, and precedence
 
@@ -104,7 +104,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   reference/application/system fallbacks, missing/required includes and other
   HOCON behavior belong to Typesafe, not custom Java include code. [Tests:
   `FileIncludeDimensionalConfigTest`, `RealCaseDimensionalConfigTest`;
-  all `src/test/resources/project1/*.conf` and `servant/*.conf`.]
+  all `legacy/src/test/resources/project1/*.conf` and `servant/*.conf`.]
 
 ## Error and edge behavior
 

@@ -293,7 +293,7 @@ fn prefix_self_reference_uses_prior_object() {
 #[test]
 fn deferred_core_selects_java_fixture_for_all_standard_cases() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/test/resources/simple-dimensional-config.conf");
+        .join("../legacy/src/test/resources/simple-dimensional-config.conf");
     let core = DeferredConfig::parse_file(&path).unwrap();
     let legacy = dimensional_config::DimensionalConfig::from_file_unresolved(&path).unwrap();
     for (environment, network) in [("stage", "internal"), ("production", "external")] {
@@ -454,7 +454,7 @@ fn owned_hocon_builder_matches_selected_assignment_cases() {
 #[test]
 fn owned_hocon_builder_loads_project_include_fixture() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/test/resources/project1/project1.conf");
+        .join("../legacy/src/test/resources/project1/project1.conf");
     let core = DeferredConfig::parse_file_owned(&path).unwrap();
     let adapter = DeferredConfig::parse_file(&path).unwrap();
     let selection = HashMap::from([
@@ -500,7 +500,7 @@ fn owned_hocon_builder_preserves_include_reset() {
 #[test]
 fn owned_hocon_builder_loads_servant_include_fixture() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/test/resources/servant/application.conf");
+        .join("../legacy/src/test/resources/servant/application.conf");
     let core = DeferredConfig::parse_file_owned(&path).unwrap();
     let adapter = DeferredConfig::parse_file(&path).unwrap();
     let selection = HashMap::from([("environment".into(), "development".into())]);
@@ -558,7 +558,7 @@ fn owned_builder_properties_followed_by_assignment_matches_adapter() {
 #[test]
 fn owned_pipeline_matches_public_selection_for_all_simple_cases() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/test/resources/simple-dimensional-config.conf");
+        .join("../legacy/src/test/resources/simple-dimensional-config.conf");
     let core = DeferredConfig::parse_file_owned(&path).unwrap();
     let public = dimensional_config::DimensionalConfig::from_file_unresolved(&path).unwrap();
     let cases = [

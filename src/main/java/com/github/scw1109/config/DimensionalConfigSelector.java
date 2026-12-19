@@ -1,66 +1,37 @@
 package com.github.scw1109.config;
 
-import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigValue;
-
-import java.util.HashMap;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
-/**
- * @author scw1109
- */
-public class DimensionalConfigSelector {
+/** Mutable selection over an independent configuration snapshot. */
+public final class DimensionalConfigSelector implements AutoCloseable {
+    private long handle;
+    private final Map<String, String> values = new LinkedHashMap<>();
 
-    private DimensionalConfig dimensionalConfig;
+    DimensionalConfigSelector(long handle) { this.handle = handle; }
 
-    private Map<String, String> selectedDimension;
-
-    DimensionalConfigSelector(DimensionalConfig dimensionalConfig) {
-        this.dimensionalConfig = dimensionalConfig;
-        this.selectedDimension = new HashMap<>(dimensionalConfig.getDimensionsCount());
-    }
-
-    public DimensionalConfigSelector set(String dimension, String value) {
-        selectedDimension.put(dimension, value);
+    public synchronized DimensionalConfigSelector set(String dimension, String value) {
+        ensureOpen();
+        values.put(Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(value, "value"));
         return this;
     }
 
-    public Config getConfig() {
-        if (!dimensionalConfig.isDimensionAvailable()) {
-            return dimensionalConfig.getOriginalConfig();
+    /** Resolve the current selection into an independent immutable snapshot. */
+    public synchronized SelectedConfig getConfig() {
+        ensureOpen();
+        return new SelectedConfig(Native.select(handle, values.keySet().toArray(new String[0]),
+                values.values().toArray(new String[0])));
+    }
+
+    private void ensureOpen() {
+        if (handle == 0) throw new IllegalStateException("selector is closed");
+    }
+
+    @Override public synchronized void close() {
+        if (handle != 0) {
+            Native.free(handle);
+            handle = 0;
         }
-
-        List<String> patterns = dimensionalConfig.match(selectedDimension);
-        Config originalConfig = dimensionalConfig.getOriginalConfig();
-        Config mergedConfig = ConfigFactory.empty();
-
-        Set<Map.Entry<String, ConfigValue>> configEntrySet = originalConfig.entrySet();
-        for (String pattern : patterns) {
-            String patternString = "\"" + DimensionalConfig.DIMENSION_PREFIX + pattern + "\"";
-            List<String> patternMatchedKeys = configEntrySet.stream()
-                    .filter(e -> e.getKey().contains(patternString))
-                    .map(Map.Entry::getKey)
-                    .collect(Collectors.toList());
-            for (String k: patternMatchedKeys) {
-                ConfigValue value = originalConfig.getValue(k);
-                int start = k.indexOf(patternString);
-                String newPath = k.substring(0, start) +
-                        k.substring(start + patternString.length(), k.length());
-                newPath = newPath.replace("..", ".");
-                if (newPath.startsWith(".")) {
-                    newPath = newPath.substring(1);
-                }
-
-                mergedConfig = mergedConfig.withValue(newPath, value);
-            }
-        }
-
-        return mergedConfig
-                .withFallback(dimensionalConfig.getConfigWithoutDimension())
-                .resolve();
     }
 }

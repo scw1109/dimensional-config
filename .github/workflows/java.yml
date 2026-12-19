@@ -1,0 +1,20 @@
+name: Java JNI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo build --locked --manifest-path java/jni/Cargo.toml
+      - run: mvn --batch-mode test
+      - run: cargo test --locked --manifest-path java/jni/Cargo.toml
+      - run: cargo clippy --locked --manifest-path java/jni/Cargo.toml -- -D warnings
