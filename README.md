@@ -18,6 +18,9 @@
 
 Dimensional Config is a library based on [Typesafe config](https://typesafehub.github.io/config), adding dimensional ability to allow configuration resolve based on dimension.
 
+For the Rust implementation, scenario examples, and selection semantics, see
+the [Rust README](rust/README.md#scenario-conformance-and-examples).
+
 ### License
 
 The license is Apache 2.0, see [LICENSE-2.0.txt](LICENSE-2.0.txt)

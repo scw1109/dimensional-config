@@ -26,6 +26,41 @@ counterparts to resolve after selection. File loading supports relative includes
 If there is no non-null `dimensions` definition, selection returns the original
 configuration unchanged, including its resolution state.
 
+## Scenario conformance and examples
+
+Run each example from the repository root with
+`cargo run --manifest-path rust/Cargo.toml --example <name>`. The examples
+and `tests/scenarios.rs` use the shared HOCON fixture
+`tests/fixtures/scenarios/all.conf`.
+
+| Scenario | Selector values | Example name |
+| --- | --- | --- |
+| Environment | prod, staging, dev | `environment` |
+| Cluster | us-west-1, us-east-1, eu-west-2 | `cluster` |
+| Locale | en-US, en-GB, zh-TW | `locale` |
+| Tenant | client-1, client-2 | `tenant` |
+| Canary | normal, canary-1, canary-10, canary-25, canary-50, canary-75 | `canary` |
+| Bucket | normal, bucket-1, bucket-2 | `bucket` |
+
+### Selection and precedence contract
+
+Matching blocks from all selected dimensions compose over the base, preserving
+nonconflicting fields. For conflicting leaves, larger rank wins: for `n` keys
+in `dimension-keys`, a recognized constraint at zero-based position `i` adds
+`(n - i) * n + i + 1`. Ranks are summed, not sorted solely by constraint count;
+earlier keys have greater weight, but several later keys can outweigh one
+earlier key. Matching higher-rank leaves are applied later. Equal-rank
+conflicting leaves have **no guaranteed winner**; avoid relying on their order.
+Nonconflicting equal-rank leaves still compose.
+
+An unset selector or a selector value absent from its declared available list
+silently acts unset: a block requiring that value does not match, while other
+selected dimensions still apply. Setting an unknown value replaces any previous
+value for that key. Unknown selector names are ignored. A declared selector key
+without an available-values list is an error when set. Separately, an unknown
+value or name *in a block pattern* acts as a wildcard, not as a selector error;
+validate inputs externally if silent fallback is undesirable.
+
 ## Java parity and status
 
 The API follows the Java definition, index, wildcard, rank and overlay model.
