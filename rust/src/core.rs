@@ -507,7 +507,10 @@ impl FormatAdapter for HoconAdapter {
     }
 
     fn parse_file(&self, path: &Path) -> Result<Config, Error> {
-        convert_config(hocon::parse_file(path).map_err(|e| Error(format!("HOCON: {e}")))?)
+        hocon::parse_file(path)
+            .map_err(|e| Error(e.to_string()))
+            .and_then(convert_config)
+            .map_err(|e| Error(format!("HOCON file {}: {e}", path.display())))
     }
 }
 

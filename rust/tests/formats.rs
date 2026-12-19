@@ -185,3 +185,24 @@ fn hocon_errors_name_format_and_position() {
     let error = HoconAdapter.parse("x = [").unwrap_err().to_string();
     assert!(error.contains("HOCON") && error.contains("1:"), "{error}");
 }
+
+#[cfg(feature = "hocon")]
+#[test]
+fn hocon_file_errors_include_path() {
+    use dimensional_config::core::HoconAdapter;
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/formats/invalid.conf");
+    let error = HoconAdapter.parse_file(&fixture).unwrap_err().to_string();
+    assert!(
+        error.contains("HOCON") && error.contains(&fixture.display().to_string()),
+        "{error}"
+    );
+    assert!(error.contains("ParseError at "), "{error}");
+
+    let missing = fixture.join("missing");
+    let error = HoconAdapter.parse_file(&missing).unwrap_err().to_string();
+    assert!(
+        error.contains("HOCON") && error.contains(&missing.display().to_string()),
+        "{error}"
+    );
+}
