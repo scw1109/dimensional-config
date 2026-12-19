@@ -19,6 +19,13 @@ toml = { version = "0.8", features = ["preserve_order"], optional = true }
 serde_yaml = { version = "0.9", optional = true }
 serde = { version = "1", optional = true }
 
+[dev-dependencies]
+proptest = "1"
+
+[[bench]]
+name = "load_select"
+harness = false
+
 [features]
 default = ["hocon"]
 hocon = []
