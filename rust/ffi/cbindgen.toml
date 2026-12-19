@@ -1,0 +1,11 @@
+language = "C"
+include_guard = "DIMENSIONAL_CONFIG_H"
+cpp_compat = true
+usize_is_size_t = true
+documentation = false
+
+[export]
+include = ["DcFormat"]
+
+[enum]
+prefix_with_name = true

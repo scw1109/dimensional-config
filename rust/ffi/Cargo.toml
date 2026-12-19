@@ -1,0 +1,12 @@
+[package]
+name = "dimensional-config-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+dimensional-config = { path = "..", features = ["json", "toml", "yaml"] }
