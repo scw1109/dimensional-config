@@ -56,7 +56,9 @@ API still exposes HOCON types; migrating it is pending.
 unresolved expressions and assignment history. It can select before resolving
 some configurations, but resolution still delegates to the HOCON adapter and
 fallback-history folding is incomplete; do not use it as a replacement for the
-existing unresolved selector yet.
+existing unresolved selector yet. An additional `resolve_core` method is an
+experimental core-owned resolver for a subset of substitutions and
+concatenations; it does not yet cover all HOCON resolution semantics.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml

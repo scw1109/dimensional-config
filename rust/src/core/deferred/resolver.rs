@@ -1,0 +1,200 @@
+//! Experimental core-owned substitution resolution.
+use super::{Error, Expression, Object, Substitution, Tree, Value};
+use crate::core::Config;
+use std::collections::HashSet;
+
+pub(super) fn resolve(root: &Tree) -> Result<Config, Error> {
+    let mut resolver = Resolver {
+        root,
+        active: HashSet::new(),
+        prior_active: HashSet::new(),
+    };
+    Ok(Config::new(resolver.object(root, &[])?))
+}
+
+struct Resolver<'a> {
+    root: &'a Tree,
+    active: HashSet<Vec<String>>,
+    prior_active: HashSet<Vec<String>>,
+}
+
+impl Resolver<'_> {
+    fn object(&mut self, tree: &Tree, path: &[String]) -> Result<Object, Error> {
+        let mut result = Object::new();
+        for (key, expression) in &tree.fields {
+            let mut field = path.to_vec();
+            field.push(key.clone());
+            self.active.insert(field.clone());
+            let resolved = self.expression(expression, &field);
+            self.active.remove(&field);
+            if let Some(value) = resolved? {
+                result.insert(key.clone(), value);
+            }
+        }
+        Ok(result)
+    }
+
+    fn expression(&mut self, expr: &Expression, field: &[String]) -> Result<Option<Value>, Error> {
+        match expr {
+            Expression::Value(value) => Ok(Some(value.clone())),
+            Expression::Object(tree) => Ok(Some(Value::Object(self.object(tree, field)?))),
+            Expression::Array(values) => {
+                let mut array = Vec::new();
+                for value in values {
+                    if let Some(value) = self.expression(value, field)? {
+                        array.push(value);
+                    }
+                }
+                Ok(Some(Value::Array(array)))
+            }
+            Expression::Substitution(sub) => self.substitution(sub, field),
+            Expression::Concat {
+                nodes, separators, ..
+            } => {
+                if nodes.len() != separators.len() {
+                    return Err(Error("concat separator count mismatch".into()));
+                }
+                let mut values = Vec::new();
+                for (node, separator) in nodes.iter().zip(separators) {
+                    if let Some(value) = self.expression(node, field)? {
+                        values.push((value, *separator));
+                    }
+                }
+                concatenate(values)
+            }
+        }
+    }
+
+    fn substitution(
+        &mut self,
+        sub: &Substitution,
+        field: &[String],
+    ) -> Result<Option<Value>, Error> {
+        if sub.known_absent {
+            return Ok(None);
+        }
+        let target: Vec<String> = sub
+            .segments
+            .iter()
+            .map(|segment| segment.text.clone())
+            .collect();
+        if target.is_empty() {
+            return Err(Error("empty substitution path".into()));
+        }
+        if self.active.contains(&target) {
+            if target == field && !self.prior_active.contains(&target) {
+                if let Some((_, Some(prior), _)) = self.root.find(&target) {
+                    let prior = prior.clone();
+                    self.prior_active.insert(target.clone());
+                    let value = self.expression(&prior, field);
+                    self.prior_active.remove(&target);
+                    return value;
+                }
+            }
+            return if sub.optional {
+                Ok(None)
+            } else {
+                Err(Error(format!(
+                    "cyclic or missing prior substitution: {target:?}"
+                )))
+            };
+        }
+        if let Some((value, _, _)) = self.root.find(&target) {
+            let value = value.clone();
+            self.active.insert(target.clone());
+            let resolved = self.expression(&value, &target);
+            self.active.remove(&target);
+            return resolved;
+        }
+        if sub.list_suffix {
+            return Err(Error(
+                "environment list substitution is not supported by the core resolver".into(),
+            ));
+        }
+        let name = target.join(".");
+        if let Ok(value) = std::env::var(&name) {
+            return Ok(Some(Value::String(value)));
+        }
+        if sub.optional {
+            Ok(None)
+        } else {
+            Err(Error(format!("unresolved substitution: {name}")))
+        }
+    }
+}
+
+fn concatenate(values: Vec<(Value, bool)>) -> Result<Option<Value>, Error> {
+    if values.is_empty() {
+        return Ok(None);
+    }
+    if values.len() == 1 {
+        return Ok(values.into_iter().next().map(|(value, _)| value));
+    }
+    let structured = values
+        .iter()
+        .any(|(value, _)| matches!(value, Value::Object(_) | Value::Array(_)));
+    if !structured {
+        let mut text = String::new();
+        for (value, _) in values {
+            match value {
+                Value::Null => text.push_str("null"),
+                Value::Bool(value) => text.push_str(if value { "true" } else { "false" }),
+                Value::Number(value) | Value::String(value) => text.push_str(&value),
+                _ => unreachable!(),
+            }
+        }
+        return Ok(Some(Value::String(text)));
+    }
+    let mut values = values
+        .into_iter()
+        .filter_map(|(value, sep)| (!sep).then_some(value));
+    let Some(mut result) = values.next() else {
+        return Ok(None);
+    };
+    for next in values {
+        result = match (result, next) {
+            (Value::Array(mut left), Value::Array(right)) => {
+                left.extend(right);
+                Value::Array(left)
+            }
+            (Value::Array(mut left), Value::Object(right)) => {
+                left.extend(
+                    numeric_object(&right)
+                        .ok_or_else(|| Error("incompatible concatenation types".into()))?,
+                );
+                Value::Array(left)
+            }
+            (Value::Object(left), Value::Array(right)) => {
+                let mut left = numeric_object(&left)
+                    .ok_or_else(|| Error("incompatible concatenation types".into()))?;
+                left.extend(right);
+                Value::Array(left)
+            }
+            (Value::Object(left), Value::Object(right)) => {
+                Value::Object(right.with_fallback(&left))
+            }
+            _ => return Err(Error("incompatible concatenation types".into())),
+        };
+    }
+    Ok(Some(result))
+}
+
+fn numeric_object(object: &Object) -> Option<Vec<Value>> {
+    let mut values = object
+        .iter()
+        .filter_map(|(key, value)| {
+            if key.is_empty()
+                || (key.len() > 1 && key.starts_with('0'))
+                || !key.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            Some((key.parse::<i32>().ok()?, value.clone()))
+        })
+        .collect::<Vec<_>>();
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by_key(|(index, _)| *index);
+    Some(values.into_iter().map(|(_, value)| value).collect())
+}

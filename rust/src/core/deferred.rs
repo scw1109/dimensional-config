@@ -7,6 +7,8 @@ use super::{Config, Error, Object, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+mod resolver;
+
 /// One path segment and its source location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segment {
@@ -80,6 +82,14 @@ pub struct DeferredConfig {
 }
 
 impl DeferredConfig {
+    /// Resolve directly on the owned tree using the experimental core resolver.
+    ///
+    /// This currently implements a subset of HOCON resolution and does not
+    /// replace the adapter resolver for general configurations.
+    pub fn resolve_core(&self) -> Result<Config, Error> {
+        resolver::resolve(&self.root)
+    }
+
     /// Parse HOCON without resolving substitutions.
     pub fn parse(input: &str) -> Result<Self, Error> {
         let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);

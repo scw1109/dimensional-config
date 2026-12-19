@@ -9,3 +9,4 @@
 - Add an experimental deferred tree that captures substitutions, assignment
   history, and reset markers from the HOCON adapter; its selector and resolver
   bridge are incomplete and do not yet replace the existing API.
+- Add an experimental core-owned resolver for a subset of deferred expressions.

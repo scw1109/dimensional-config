@@ -126,3 +126,64 @@ fn fallback_append_behavior_matches_legacy() {
         .collect::<Vec<_>>();
     assert_eq!(core_values, legacy_values);
 }
+
+#[test]
+fn core_resolver_matches_adapter_for_selected_references_and_history() {
+    let input = r#"
+        dimensions { dimension-keys=[env], available-dimensions { env=[dev] } }
+        source=world
+        n=1
+        n=${n}2
+        greeting="hello" ${source}
+        result=${selected}
+        "dimension:env=dev" { selected=${source} }
+        "#;
+    let selected = DeferredConfig::parse(input)
+        .unwrap()
+        .select(&HashMap::from([("env".into(), "dev".into())]))
+        .unwrap();
+    let core = selected.resolve_core().unwrap();
+    let adapter = selected.resolve().unwrap();
+    for key in ["source", "n", "greeting", "result", "selected"] {
+        assert_eq!(core.get(&[key]), adapter.get(&[key]), "{key}");
+    }
+}
+
+#[test]
+fn core_resolver_reports_missing_and_cycles_and_omits_optional() {
+    let optional = DeferredConfig::parse("x=${?Q8_UNLIKELY_TEST_ENVIRONMENT_VARIABLE}").unwrap();
+    assert!(optional.resolve_core().unwrap().get(&["x"]).is_none());
+    for input in ["a=${Q8_unlikely_missing_value}", "a=${b}\nb=${a}"] {
+        assert!(
+            DeferredConfig::parse(input)
+                .unwrap()
+                .resolve_core()
+                .is_err(),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn core_resolver_append_and_reset_match_adapter() {
+    let config = DeferredConfig::parse("items=[old]\nitems=[fresh]\nitems += extra").unwrap();
+    let core = config.resolve_core().unwrap();
+    let adapter = config.resolve().unwrap();
+    assert_eq!(core.get(&["items"]), adapter.get(&["items"]));
+}
+
+#[test]
+fn core_resolver_numeric_object_array_concat_matches_adapter() {
+    let config = DeferredConfig::parse("x=[a] { 2=c, 0=b, ignored=d }").unwrap();
+    assert_eq!(
+        config.resolve_core().unwrap().get(&["x"]),
+        config.resolve().unwrap().get(&["x"])
+    );
+}
+
+#[test]
+fn core_resolver_does_not_yet_handle_optional_environment_lists() {
+    let config = DeferredConfig::parse("x=${?Q8_UNLIKELY_ENV_LIST[]}").unwrap();
+    assert!(config.resolve().is_ok());
+    assert!(config.resolve_core().is_err());
+}
