@@ -24,17 +24,9 @@ started with empty corpora and ran concurrently; this is only a smoke test.
 
 The initial `cargo audit` found RUSTSEC-2026-0177 and RUSTSEC-2025-0020
 in `pyo3` 0.22.6. The Python binding now uses 0.29.3; a subsequent
-`cargo audit` on 2026-12-19 exited 0 with no vulnerabilities, but still
-reported RUSTSEC-2024-0449: `unsafe-libyaml` 0.2.11 is unmaintained.
-It enters only through the optional YAML feature's deprecated `serde_yaml`.
-Tifa [approved a temporary waiver](https://github.com/scw1109/questboard/issues/22#issuecomment-7867964132)
-for this unmaintained warning only: the advisory is not a vulnerability, and
-replacing the parser risks changing duplicate-key, tag, multi-document,
-numeric and source-location behavior and needs a separate compatibility quest.
-Revisit this waiver when a parser migration quest is undertaken or a
-vulnerability advisory is issued. CI runs `cargo audit --deny warnings
---ignore RUSTSEC-2024-0449`; all vulnerabilities and other audit warnings
-remain fatal. No fully clean audit is claimed.
+`cargo audit` on 2026-12-19 exited 0 with no vulnerabilities. The YAML
+adapter now uses serde-saphyr instead of the unmaintained YAML dependency.
+CI runs `cargo audit --deny warnings` without advisory exclusions.
 
 ## Benchmark method
 

@@ -130,6 +130,8 @@ flowchart LR
 | HOCON | Default | Includes and substitutions; eager and deferred resolution differ. |
 | JSON, TOML, YAML | Optional Rust features | Resolved values; no HOCON includes or substitutions. |
 
+The optional `yaml` feature requires Rust 1.89 or newer.
+
 Python currently exposes HOCON only. See the full [format matrix](docs/FORMATS.md),
 [architecture](docs/ARCHITECTURE.md), and [scenario cookbook](docs/COOKBOOK.md).
 

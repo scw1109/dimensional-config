@@ -20,7 +20,7 @@ actual publishing remain owner-gated.
 | Java | `0.1.0-SNAPSHOT`; JNI crate `publish = false` | Maven metadata, coordinates/ownership, native distribution and supported platforms |
 | Go | source module, cgo requires local native library | Version/tag policy and native deployment |
 
-Optional `serde_yaml` is deprecated upstream; review its maintenance risk.
+The optional YAML adapter uses serde-saphyr.
 The dependency audit is [here](../rust/DEPENDENCIES.md). Current CI is not a
 full platform/binding/release matrix. Before any release, review dependency
 and security audit, package contents, license notices, API/ABI policy, docs,
