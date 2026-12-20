@@ -41,7 +41,7 @@ jobs:
           mkdir -p release-artifacts
           python3 scripts/release-notes.py "$SECTION" > release-artifacts/NOTES.md
           git archive --format=tar.gz --prefix=dimensional-config/ HEAD > release-artifacts/source.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-dry-run
           path: release-artifacts/

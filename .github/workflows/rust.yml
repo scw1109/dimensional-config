@@ -69,7 +69,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: coverage
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: rust-coverage
