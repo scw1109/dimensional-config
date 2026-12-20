@@ -254,8 +254,8 @@ impl DeferredConfig {
 
     /// Parse HOCON without resolving substitutions.
     pub fn parse(input: &str) -> Result<Self, Error> {
-        let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);
-        let parsed = hocon::parse_string_with_options(input, options)
+        let options = crate::hocon::ParseOptions::defaults().with_resolve_substitutions(false);
+        let parsed = crate::hocon::parse_string_with_options(input, options)
             .map_err(|error| Error(error.to_string()))?;
         Ok(Self {
             root: from_vendor_tree(parsed.snapshot_deferred_tree())?,
@@ -264,8 +264,8 @@ impl DeferredConfig {
 
     /// Parse a HOCON file and its relative includes without resolving.
     pub fn parse_file(path: &Path) -> Result<Self, Error> {
-        let options = hocon::ParseOptions::defaults().with_resolve_substitutions(false);
-        let parsed = hocon::parse_file_with_options(path, options)
+        let options = crate::hocon::ParseOptions::defaults().with_resolve_substitutions(false);
+        let parsed = crate::hocon::parse_file_with_options(path, options)
             .map_err(|error| Error(error.to_string()))?;
         Ok(Self {
             root: from_vendor_tree(parsed.snapshot_deferred_tree())?,
@@ -320,8 +320,8 @@ impl DeferredConfig {
         let env: HashMap<String, String> = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();
-        let options = hocon::resolver::InternalResolveOptions::new(env);
-        let value = hocon::resolver::resolve_tree(to_vendor_tree(&self.root)?, &options)
+        let options = crate::hocon::resolver::InternalResolveOptions::new(env);
+        let value = crate::hocon::resolver::resolve_tree(to_vendor_tree(&self.root)?, &options)
             .map_err(|error| Error(error.to_string()))?;
         match super::convert_value(&value)? {
             Value::Object(object) => Ok(Config::new(object)),
@@ -612,7 +612,7 @@ fn project_expression(value: &Expression) -> Value {
     }
 }
 
-fn from_vendor_tree(tree: hocon::resolver::ResObj) -> Result<Tree, Error> {
+fn from_vendor_tree(tree: crate::hocon::resolver::ResObj) -> Result<Tree, Error> {
     Ok(Tree {
         fields: tree
             .fields
@@ -628,8 +628,8 @@ fn from_vendor_tree(tree: hocon::resolver::ResObj) -> Result<Tree, Error> {
     })
 }
 
-fn from_vendor_expr(expr: hocon::resolver::ResolverValue) -> Result<Expression, Error> {
-    use hocon::resolver::ResolverValue as V;
+fn from_vendor_expr(expr: crate::hocon::resolver::ResolverValue) -> Result<Expression, Error> {
+    use crate::hocon::resolver::ResolverValue as V;
     Ok(match expr {
         V::Resolved(value) => Expression::Value(super::convert_value(&value)?),
         V::Obj(tree) => Expression::Object(from_vendor_tree(tree)?),
@@ -672,8 +672,8 @@ fn from_vendor_expr(expr: hocon::resolver::ResolverValue) -> Result<Expression, 
     })
 }
 
-fn to_vendor_tree(tree: &Tree) -> Result<hocon::resolver::ResObj, Error> {
-    Ok(hocon::resolver::ResObj {
+fn to_vendor_tree(tree: &Tree) -> Result<crate::hocon::resolver::ResObj, Error> {
+    Ok(crate::hocon::resolver::ResObj {
         fields: tree
             .fields
             .iter()
@@ -688,9 +688,9 @@ fn to_vendor_tree(tree: &Tree) -> Result<hocon::resolver::ResObj, Error> {
     })
 }
 
-fn to_vendor_expr(expr: &Expression) -> Result<hocon::resolver::ResolverValue, Error> {
-    use hocon::resolver::types::{ConcatPlaceholder, SubstPlaceholder};
-    use hocon::resolver::ResolverValue as V;
+fn to_vendor_expr(expr: &Expression) -> Result<crate::hocon::resolver::ResolverValue, Error> {
+    use crate::hocon::resolver::types::{ConcatPlaceholder, SubstPlaceholder};
+    use crate::hocon::resolver::ResolverValue as V;
     Ok(match expr {
         Expression::Value(value) => V::Resolved(to_vendor_value(value)),
         Expression::Object(tree) => V::Obj(to_vendor_tree(tree)?),
@@ -719,7 +719,7 @@ fn to_vendor_expr(expr: &Expression) -> Result<hocon::resolver::ResolverValue, E
         Expression::Substitution(sub) => V::Subst(SubstPlaceholder::from_parts(
             sub.segments
                 .iter()
-                .map(|s| hocon::Segment {
+                .map(|s| crate::hocon::Segment {
                     text: s.text.clone(),
                     line: s.line,
                     col: s.column,
@@ -735,8 +735,8 @@ fn to_vendor_expr(expr: &Expression) -> Result<hocon::resolver::ResolverValue, E
     })
 }
 
-fn to_vendor_value(value: &Value) -> hocon::HoconValue {
-    use hocon::{HoconValue as V, ScalarValue};
+fn to_vendor_value(value: &Value) -> crate::hocon::HoconValue {
+    use crate::hocon::{HoconValue as V, ScalarValue};
     match value {
         Value::Null => V::Scalar(ScalarValue::null()),
         Value::Bool(value) => V::Scalar(ScalarValue::boolean(*value)),

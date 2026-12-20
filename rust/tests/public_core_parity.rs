@@ -313,3 +313,4 @@ fn scalar_overwrite_blocks_stale_object_prior() {
     assert_eq!(actual.get_i64("x.a").unwrap(), 1);
     assert!(!actual.has("x.b"));
 }
+use dimensional_config::hocon;
