@@ -8,7 +8,7 @@ when updating the lockfile.
 
 | Package | Version | License |
 | --- | --- | --- |
-| hocon-parser (vendored fork) | 1.14.4 | Apache-2.0 |
+| hocon-parser (test-only differential baseline) | 1.14.4 | Apache-2.0 |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT |
 | foldhash | 0.2.0 | Zlib |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |

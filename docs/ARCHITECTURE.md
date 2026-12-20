@@ -1,7 +1,8 @@
 # Architecture
 
-The Rust engine owns the value tree and selection semantics; the public API
-does not expose the vendored parser's types.
+The Rust engine owns the value tree, selection semantics and HOCON parser.
+The dimensional selection API does not require parser types; the integrated
+parser is also available separately as `dimensional_config::hocon`.
 
 ```mermaid
 flowchart LR
@@ -25,9 +26,9 @@ removed; see the [migration guide](../java/README.md). WASM is not implemented.
 
 The root Cargo workspace groups Rust packages under one lockfile and target
 directory. `cargo test` defaults to the core; use `-p` for a binding.
-The trimmed parser fork at `vendor/hocon-parser/` is excluded from workspace
-membership and remains an internal path dependency, not a stable API or a
-release-ready upstream dependency. See the [readiness report](PUBLISH-READINESS.md).
+The parser is integrated into the core crate rather than a path dependency.
+See its [attribution](../rust/HOCON-NOTICE.md) and the
+[readiness report](PUBLISH-READINESS.md).
 
 Selection overlays matching blocks by weighted rank. Equal-rank conflicts have
 no guaranteed winner; unknown selector values act unset. Eager and deferred

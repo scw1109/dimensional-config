@@ -31,6 +31,9 @@ use std::path::Path;
 /// Format-independent ordered values and accessors.
 pub mod core;
 
+/// HOCON parser maintained as part of this crate, based on hocon-parser.
+pub mod hocon;
+
 /// Errors returned while loading a dimensional configuration.
 #[derive(Debug)]
 pub enum LoadError {

@@ -1,6 +1,6 @@
 //! Experimental AST adapter into owned expressions and assignments.
 use super::{DeferredConfig, Error, Expression, Segment, Substitution, Tree, Value};
-use hocon::parser::{AstField, AstNode};
+use crate::hocon::parser::{AstField, AstNode};
 use std::path::{Path, PathBuf};
 
 pub(super) fn parse_text(input: &str, base: Option<&Path>) -> Result<DeferredConfig, Error> {
@@ -33,7 +33,7 @@ impl Builder {
             .extension()
             .is_some_and(|extension| extension == "properties")
         {
-            let parsed = hocon::properties_to_hocon(&text).map_err(Error)?;
+            let parsed = crate::hocon::properties_to_hocon(&text).map_err(Error)?;
             let Value::Object(root) = super::super::convert_value(&parsed)? else {
                 return Err(Error("properties root must be an object".into()));
             };
@@ -60,8 +60,8 @@ impl Builder {
         prefix: &[String],
         include_prefix: &[String],
     ) -> Result<DeferredConfig, Error> {
-        let tokens = hocon::tokenize(input).map_err(|e| Error(e.to_string()))?;
-        let ast = hocon::parser::parse_tokens(&tokens).map_err(|e| Error(e.to_string()))?;
+        let tokens = crate::hocon::tokenize(input).map_err(|e| Error(e.to_string()))?;
+        let ast = crate::hocon::parser::parse_tokens(&tokens).map_err(|e| Error(e.to_string()))?;
         match ast {
             AstNode::Object { fields, .. } => self.object(fields, base, prefix, include_prefix),
             _ => Err(Error("configuration root must be an object".into())),
@@ -162,7 +162,7 @@ impl Builder {
     ) -> Result<Expression, Error> {
         Ok(match node {
             AstNode::Scalar { value, .. } => Expression::Value(super::super::convert_value(
-                &hocon::HoconValue::Scalar(value),
+                &crate::hocon::HoconValue::Scalar(value),
             )?),
             AstNode::Object { fields, .. } => {
                 Expression::Object(self.object(fields, base, prefix, include_prefix)?.root)
@@ -244,6 +244,12 @@ impl Builder {
             }
             AstNode::Include { .. } => {
                 return Err(Error("include cannot be used as a value".into()))
+            }
+            #[cfg(feature = "include-package")]
+            AstNode::PackageInclude { .. } => {
+                return Err(Error(
+                    "package includes are not supported by the owned builder".into(),
+                ))
             }
         })
     }
