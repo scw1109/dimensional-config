@@ -1,0 +1,20 @@
+[dimensions]
+dimension-keys = ["env", "region"]
+[dimensions.available-dimensions]
+env = ["dev", "prod"]
+region = ["us", "eu"]
+[app]
+name = "base"
+port = 8000
+enabled = true
+tags = ["one", "two"]
+[app.nested]
+keep = "retained"
+[app."dimension:env=prod"]
+name = "production"
+[app."dimension:env=prod".nested]
+chosen = "prod"
+[app."dimension:region=eu"]
+port = 9000
+[app."dimension:env=prod;region=eu"]
+name = "combined"

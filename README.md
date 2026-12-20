@@ -2,7 +2,11 @@
 
 [![Rust CI](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml/badge.svg)](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml)
 [![Java CI](https://github.com/scw1109/dimensional-config/actions/workflows/java.yml/badge.svg)](https://github.com/scw1109/dimensional-config/actions/workflows/java.yml)
+[![Rust line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fscw1109.github.io%2Fdimensional-config%2Fbadge.json)](https://scw1109.github.io/dimensional-config/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE-2.0.txt)
+
+Coverage shows the latest successfully published default-branch measurement,
+not necessarily the current commit; it is unavailable until the first deployment.
 
 Configuration varying by environment × cluster × locale × tenant × canary ×
 bucket quickly becomes a file per combination or a tangle of conditionals.
@@ -134,7 +138,7 @@ Python currently exposes HOCON only. See the full [format matrix](docs/FORMATS.m
 ## Project status
 
 This is unpublished software; no crates.io or docs.rs release badge is claimed.
-Coverage is not presented as a badge until a reliable published artifact exists.
+The coverage badge links to the published report when available.
 See the [roadmap](docs/ROADMAP.md), [publish readiness and blockers](docs/PUBLISH-READINESS.md),
 [changelog](CHANGELOG.md), and [version policy](docs/SEMVER.md). Contributions
 are welcome: see [contributing](CONTRIBUTING.md) and our

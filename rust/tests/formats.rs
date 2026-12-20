@@ -139,13 +139,37 @@ fn toml_errors_and_values() {
         error.contains("TOML") && error.contains("line 2") && error.contains("column"),
         "{error}"
     );
-    let config = TomlAdapter.parse("date = 1979-05-27\n").unwrap();
+    let config = TomlAdapter
+        .parse("date = 1979-05-27\nratio = 1.25\n")
+        .unwrap();
     assert_eq!(config.get_string(&["date"]).unwrap(), "1979-05-27");
+    assert_eq!(config.get_f64(&["ratio"]).unwrap(), 1.25);
     assert!(TomlAdapter
         .parse_file(std::path::Path::new(
             "tests/fixtures/formats/conformance.toml"
         ))
         .is_ok());
+}
+
+#[cfg(all(feature = "json", feature = "toml", feature = "yaml"))]
+#[test]
+fn non_hocon_file_errors_include_format_and_path() {
+    use dimensional_config::core::{JsonAdapter, TomlAdapter, YamlAdapter};
+    let invalid = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/formats/invalid.conf");
+    let missing = invalid.join("missing");
+    let adapters: [(&dyn FormatAdapter, &str); 3] = [
+        (&JsonAdapter, "JSON"),
+        (&TomlAdapter, "TOML"),
+        (&YamlAdapter, "YAML"),
+    ];
+    for (adapter, format) in adapters {
+        for path in [&invalid, &missing] {
+            let error = adapter.parse_file(path).unwrap_err().to_string();
+            assert!(error.contains(format), "{error}");
+            assert!(error.contains(&path.display().to_string()), "{error}");
+        }
+    }
 }
 
 #[cfg(feature = "yaml")]
