@@ -151,6 +151,65 @@ fn toml_errors_and_values() {
         .is_ok());
 }
 
+#[cfg(feature = "toml")]
+#[test]
+fn toml_documents_preserve_values_order_and_errors() {
+    use dimensional_config::core::{TomlAdapter, Value};
+
+    let config = TomlAdapter
+        .parse(
+            r#"title = "hello"
+count = 42
+enabled = true
+date = 1979-05-27T07:32:00Z
+values = [1, 2, 3]
+inline = { first = "one", second = "two" }
+[section]
+"literal.dot" = "quoted"
+nested.key = "value"
+"#,
+        )
+        .unwrap();
+    assert_eq!(
+        config.root().iter().map(|(key, _)| key).collect::<Vec<_>>(),
+        vec!["title", "count", "enabled", "date", "values", "inline", "section"]
+    );
+    assert_eq!(config.get_string(&["title"]).unwrap(), "hello");
+    assert_eq!(config.get_i64(&["count"]).unwrap(), 42);
+    assert!(config.get_bool(&["enabled"]).unwrap());
+    assert_eq!(
+        config.get_string(&["date"]).unwrap(),
+        "1979-05-27T07:32:00Z"
+    );
+    assert_eq!(
+        config.get(&["values"]),
+        Some(&Value::Array(vec![
+            Value::Number("1".into()),
+            Value::Number("2".into()),
+            Value::Number("3".into())
+        ]))
+    );
+    assert_eq!(config.get_string(&["inline", "second"]).unwrap(), "two");
+    assert_eq!(
+        config.get_string(&["section", "literal.dot"]).unwrap(),
+        "quoted"
+    );
+    assert_eq!(
+        config.get_string(&["section", "nested", "key"]).unwrap(),
+        "value"
+    );
+    assert!(TomlAdapter
+        .parse("")
+        .unwrap()
+        .root()
+        .iter()
+        .next()
+        .is_none());
+    for input in ["42", "[1, 2]", "key = 1\nkey = 2", "key = ["] {
+        assert!(TomlAdapter.parse(input).is_err(), "{input}");
+    }
+}
+
 #[cfg(all(feature = "json", feature = "toml", feature = "yaml"))]
 #[test]
 fn non_hocon_file_errors_include_format_and_path() {
