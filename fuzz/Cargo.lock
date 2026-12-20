@@ -59,7 +59,6 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 name = "dimensional-config"
 version = "0.1.0"
 dependencies = [
- "hocon-parser",
  "indexmap",
  "serde",
  "serde-saphyr",
@@ -141,13 +140,6 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
-
-[[package]]
-name = "hocon-parser"
-version = "1.14.4"
-dependencies = [
- "indexmap",
-]
 
 [[package]]
 name = "indexmap"
@@ -255,6 +247,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]

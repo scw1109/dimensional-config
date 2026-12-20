@@ -97,6 +97,7 @@ impl FormatAdapter for YamlAdapter {
     fn parse(&self, input: &str) -> Result<Config, Error> {
         let mut options = serde_saphyr::Options::default();
         options.reject_unsupported_tags = true;
+        options.bom_inside_document_as_content = true;
         // Match the prior adapter's handling of implicit scalars, merge keys,
         // and binary-tagged strings rather than the parser's YAML 1.1 defaults.
         options.merge_keys = serde_saphyr::MergeKeyPolicy::AsOrdinary;

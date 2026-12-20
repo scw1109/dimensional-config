@@ -1,8 +1,10 @@
 # ADR 0004: Vendored HOCON parser endgame
 
-**Status:** Decision deferred; release-readiness blocker.
+**Status:** Superseded by owner decision 2026-12-20: absorb the fork into the
+core crate. See [release checklist](../release-checklist.md). The following
+records the original decision context.
 
-The current `rust/Cargo.toml` uses `vendor/hocon-parser` by path. It
+At the time, `rust/Cargo.toml` used `vendor/hocon-parser` by path. It
 supports the current implementation but the vendored fork blocks publication;
 the historical evaluation and semantic risks are in `rust/SPEC.md`. Q8 must
 hide its types and preserve unresolved selection behavior regardless of the

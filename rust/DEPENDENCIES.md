@@ -9,9 +9,10 @@ Re-audit when updating the lockfile.
 
 | Package | Version | License |
 | --- | --- | --- |
-| hocon-parser (vendored fork) | 1.14.4 | Apache-2.0 |
+| hocon-parser (test-only differential baseline) | 1.14.4 | Apache-2.0 |
 | annotate-snippets | 0.12.18 | MIT OR Apache-2.0 |
 | anstyle | 1.0.15 | MIT OR Apache-2.0 |
+| arraydeque | 0.5.1 | MIT/Apache-2.0 |
 | autocfg | 1.5.2 | Apache-2.0 OR MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | core_detect | 1.0.0 | MIT/Apache-2.0 |
@@ -20,7 +21,9 @@ Re-audit when updating the lockfile.
 | equivalent | 1.0.3 | Apache-2.0 OR MIT |
 | foldhash | 0.2.0 | Zlib |
 | granit-parser | 3.1.1 | MIT OR Apache-2.0 |
+| hashbrown | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |
+| hashlink | 0.11.1 | MIT OR Apache-2.0 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
 | memchr | 2.8.4 | Unlicense OR MIT |
@@ -47,6 +50,7 @@ Re-audit when updating the lockfile.
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 |
 | winnow | 0.7.15 | MIT |
+| yaml-rust2 | 0.11.1 | MIT OR Apache-2.0 |
 | zmij | 1.0.23 | MIT |
 
 The original source-language review predates the YAML migration and does not

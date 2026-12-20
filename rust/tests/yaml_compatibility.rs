@@ -176,3 +176,65 @@ fn alias_as_implicit_mapping_key_behavior_change() {
         "{error}"
     );
 }
+
+#[test]
+fn internal_bom_compatibility_and_changes() {
+    let config = YamlAdapter.parse("a: \u{feff}1").unwrap();
+    assert_eq!(config.get(&["a"]), Some(&Value::String("\u{feff}1".into())));
+    // Previously the trailing BOM was ignored, while the BOM-prefixed key
+    // on the next line was an error.
+    assert!(YamlAdapter.parse("a: 1\n\u{feff}\n").is_err());
+    let config = YamlAdapter.parse("a: 1\n\u{feff}b: 2").unwrap();
+    assert_eq!(config.get(&["\u{feff}b"]), Some(&Value::Number("2".into())));
+}
+
+#[test]
+fn scalar_tags_on_collections_are_rejected() {
+    // serde_yaml accepted these and returned the underlying collection.
+    for input in [
+        "!!str []",
+        "!!str [1]",
+        "!!str {a: 1}",
+        "!!int [1]",
+        "!!float [1]",
+        "!!bool {}",
+        "!!null [1]",
+        "!!binary {}",
+        "!<tag:yaml.org,2002:str> [1]",
+    ] {
+        let error = YamlAdapter
+            .parse(&format!("v: {input}"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("unsupported tag"), "{input}: {error}");
+    }
+}
+
+#[test]
+fn explicit_key_custom_tag_and_float_changes() {
+    // The non-specific tag on a key was rejected by serde_yaml.
+    let config = YamlAdapter.parse("! x: v").unwrap();
+    assert_eq!(config.get(&["x"]), Some(&Value::String("v".into())));
+    // serde_yaml accepted this directive-resolved custom tag as a string.
+    let error = YamlAdapter
+        .parse("%TAG !e! tag:example.com,2000:app/\n---\na: !e!foo x")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("unsupported tag"), "{error}");
+    // serde_yaml parsed this tagged leading-zero number as Number("17").
+    let error = YamlAdapter.parse("v: !!float 017").unwrap_err().to_string();
+    assert!(error.contains("invalid floating point"), "{error}");
+}
+
+#[cfg(feature = "adapters-yaml")]
+#[test]
+fn hocon_yaml_adapter_remains_independent() {
+    let input = "defaults: &defaults {x: 1}\nmerged: {<<: *defaults, y: 2}\n";
+    let core = YamlAdapter.parse(input).unwrap();
+    assert_eq!(
+        core.get(&["merged", "<<", "x"]),
+        Some(&Value::Number("1".into()))
+    );
+    let hocon = dimensional_config::hocon::adapters::yaml::parse(input, None).unwrap();
+    assert_eq!(hocon.get_i64("merged.x").unwrap(), 1);
+}

@@ -72,10 +72,12 @@ classpath and system-property loading are not provided. Unresolved selection
 can work in cases where Java's Typesafe Config access fails. See `SPEC.md` for
 the reference semantics and `LOAD-NOTES.md` for implementation caveats.
 
-The crate uses a locally modified `hocon-parser` fork to preserve unresolved
-values (see [`vendor/hocon-parser/FORK.md`](../vendor/hocon-parser/FORK.md)). Publishing requires a separately
-decided solution for that path dependency; package metadata alone does not make
-the crate publishable.
+The crate owns an integrated HOCON parser to preserve unresolved
+values (see [`HOCON-NOTICE.md`](HOCON-NOTICE.md)). The internal module choice
+keeps a single independently publishable crate and avoids a coordinated
+first publication of a parser dependency. The parser is exposed as
+`dimensional_config::hocon`; its upstream-compatible surface is not a
+promise of compatibility with future upstream releases.
 
 ### Migration from the earlier Rust API
 
