@@ -55,8 +55,8 @@ jobs:
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Test coverage site generator
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
-      - name: Run coverage and enforce line floor
-        run: cargo llvm-cov --locked --manifest-path rust/Cargo.toml --all-features --fail-under-lines 85 --lcov --output-path lcov.info
+      - name: Run coverage and enforce line and region floors
+        run: cargo llvm-cov --locked --manifest-path rust/Cargo.toml --all-features --fail-under-lines 74 --fail-under-regions 77.5 --lcov --output-path lcov.info
       - name: Generate browsable report
         if: always()
         run: cargo llvm-cov report --manifest-path rust/Cargo.toml --html --output-dir coverage

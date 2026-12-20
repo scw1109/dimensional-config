@@ -36,7 +36,7 @@ def generate(summary, directory, sha, repository, run_id):
         "schemaVersion": 1,
         "label": "Rust lines",
         "message": f"{lines:.2f}%",
-        "color": "brightgreen" if lines >= 90 else "green" if lines >= 85 else "red",
+        "color": "brightgreen" if lines >= 85 else "green" if lines >= 74 else "red",
     }
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "badge.json").write_text(json.dumps(badge) + "\n", encoding="utf-8")

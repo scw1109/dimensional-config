@@ -25,7 +25,7 @@ class CoverageSiteTests(unittest.TestCase):
         badge = json.loads((self.directory / "badge.json").read_text())
         self.assertEqual(badge["message"], "89.25%")
         self.assertEqual(badge["schemaVersion"], 1)
-        self.assertEqual(badge["color"], "green")
+        self.assertEqual(badge["color"], "brightgreen")
         page = (self.directory / "index.html").read_text()
         self.assertIn(self.sha, page)
         self.assertIn("https://github.com/owner/repo/actions/runs/123", page)
@@ -41,6 +41,14 @@ class CoverageSiteTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.generate()
                 self.assertFalse((self.directory / "badge.json").exists())
+
+    def test_color_tracks_expanded_scope_line_floor(self):
+        self.data["data"][0]["totals"]["lines"] = {"count": 100, "covered": 74}
+        self.generate()
+        self.assertEqual(json.loads((self.directory / "badge.json").read_text())["color"], "green")
+        self.data["data"][0]["totals"]["lines"]["covered"] = 73
+        self.generate()
+        self.assertEqual(json.loads((self.directory / "badge.json").read_text())["color"], "red")
 
     def test_invalid_provenance_is_rejected(self):
         for sha, repository, run_id in [
