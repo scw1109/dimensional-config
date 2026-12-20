@@ -14,6 +14,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/rust.yml'
+      - '.github/scripts/**'
   pull_request:
     paths:
       - 'rust/**'
@@ -27,6 +28,10 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/rust.yml'
+      - '.github/scripts/**'
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -48,11 +53,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Test coverage site generator
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Run coverage and enforce line floor
         run: cargo llvm-cov --locked --manifest-path rust/Cargo.toml --all-features --fail-under-lines 85 --lcov --output-path lcov.info
       - name: Generate browsable report
         if: always()
         run: cargo llvm-cov report --manifest-path rust/Cargo.toml --html --output-dir coverage
+      - name: Generate coverage summary
+        run: cargo llvm-cov report --manifest-path rust/Cargo.toml --json --summary-only --output-path coverage/summary.json
+      - name: Generate coverage site and badge data
+        run: python3 .github/scripts/coverage_site.py coverage/summary.json coverage
+      - name: Prepare Pages artifact from trusted default-branch run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: coverage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,6 +76,22 @@ jobs:
           path: |
             lcov.info
             coverage/
+  publish-coverage:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: coverage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: coverage-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
   python:
     # Python 3.8 is not available in setup-python's Ubuntu 26.04 builds.
     runs-on: ubuntu-22.04

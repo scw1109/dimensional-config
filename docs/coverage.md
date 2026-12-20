@@ -6,6 +6,16 @@ the Q17 baseline of 89.26% lines and 85.42% regions; contributors should
 also compare both figures when changing coverage. Vendored dependencies and
 the language adapters are not included in this crate-level measurement.
 
+The [published coverage report and badge data](https://scw1109.github.io/dimensional-config/)
+come from the most recent successfully deployed coverage job on a `master` push. The page
+names the measured commit and workflow run. The badge displays line coverage
+from that report; it can lag the current default branch if the workflow is
+not triggered or a later coverage run fails. It is unavailable until the
+first deployment. Pull request and non-default-branch results cannot publish.
+GitHub Pages has been enabled using the Actions build source; deployment
+requires a successful default-branch run of this workflow, and GitHub Pages
+environment protection rules must permit that deployment.
+
 For each run, download the `rust-coverage` artifact from the
 [Rust workflow runs](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml).
 It contains `lcov.info` and an HTML report at `coverage/html/index.html`.

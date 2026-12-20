@@ -2,7 +2,11 @@
 
 [![Rust CI](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml/badge.svg)](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml)
 [![Java CI](https://github.com/scw1109/dimensional-config/actions/workflows/java.yml/badge.svg)](https://github.com/scw1109/dimensional-config/actions/workflows/java.yml)
+[![Rust line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fscw1109.github.io%2Fdimensional-config%2Fbadge.json)](https://scw1109.github.io/dimensional-config/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE-2.0.txt)
+
+Coverage shows the latest successfully published default-branch measurement,
+not necessarily the current commit; it is unavailable until the first deployment.
 
 Select and merge configuration by environment, locale, tenant and other
 dimensions. The engine is Rust; HOCON is the default and JSON, TOML and YAML
