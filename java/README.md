@@ -79,8 +79,8 @@ The returned `SelectedConfig` exposes `getString`, `getLong`, `getDouble`, and
 `getBoolean`; paths are dot-separated literal segments, so literal dots in
 keys cannot be addressed. It does not expose Typesafe `Config` objects, lists,
 arbitrary subtrees, `ConfigFactory` merging, bean mapping, or its full path
-syntax. Move those operations into the application or retain the deprecated
-implementation until the needed API is provided; do not cast the new result to
+syntax. Move those operations into the application or use a prior release until
+the needed API is provided; do not cast the new result to
 Typesafe `Config`. There is no `buildFrom(com.typesafe.config.Config)`:
 pass source text or a file instead, preserving unresolved HOCON if selection
 must affect substitutions. This adapter uses the core's deferred HOCON
@@ -92,5 +92,5 @@ The Rust core has no Java or JNI library dependency: inspect
 `cargo tree --manifest-path rust/Cargo.toml --all-features`. The JNI crate
 depends on the core and `jni`, not the reverse; inspect
 `cargo tree --manifest-path java/jni/Cargo.toml`. The root Java project
-depends only on JUnit for tests. The historical Typesafe dependency exists
-only in `legacy/pom.xml`.
+depends only on JUnit for tests. The removed Java implementation historically
+depended on Typesafe Config.

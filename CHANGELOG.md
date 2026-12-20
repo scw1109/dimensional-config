@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking:** Removed the old Java implementation and its API. Migrate to
+  the Rust-backed JNI adapter using the [Java migration guide](java/README.md).
 - Group Rust core, FFI and Rust language bindings into a root workspace with
   a shared lockfile and target directory; Go and Java native build paths change.
 - Document the Rust-first architecture, language quickstarts, format

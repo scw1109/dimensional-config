@@ -14,7 +14,7 @@ language quickstarts.
    scenario cookbook examples, including precedence and unknown selectors.
 5. **Language quickstarts:** Python, Node, Java and Go prerequisites, native
    build/loading, working examples and links to each binding's documentation.
-6. **Migration:** old Java implementation, legacy status, Rust API changes and
+6. **Migration:** old Java implementation removal, Rust API changes and
    migration guide; no unapproved removal promise.
 7. **Contributing and quality:** local build/test commands, conformance,
    platform support, contribution guide and security reporting as available.

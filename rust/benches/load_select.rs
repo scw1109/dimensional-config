@@ -2,7 +2,7 @@ use dimensional_config::DimensionalConfig;
 use std::hint::black_box;
 use std::time::Instant;
 
-const INPUT: &str = include_str!("../../legacy/src/test/resources/simple-dimensional-config.conf");
+const INPUT: &str = include_str!("../tests/fixtures/simple-dimensional-config.conf");
 
 fn measure(name: &str, mut operation: impl FnMut(), iterations: u32) {
     let start = Instant::now();

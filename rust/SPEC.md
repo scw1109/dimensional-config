@@ -2,7 +2,7 @@
 
 This is a description of the existing Java behavior, including quirks, not a
 new validation policy. Paths below are relative to the repository root; method
-names identify the relevant code. Legacy Java uses Typesafe Config 1.3.1 (`legacy/pom.xml`).
+names identify historical code in [the pre-removal revision](https://github.com/scw1109/dimensional-config/tree/a66025d). The old Java implementation used Typesafe Config 1.3.1.
 Only four test suites are on `master`. The fifth, `ParameterResolveDimensionalConfigTest`
 and its two resources, are on `origin/ff/issue-9-parameter-resolve-tests`;
 references to it below are explicitly marked **unmerged**, not master behavior.
@@ -15,13 +15,13 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   The setter retains only list-valued map entries; it does not independently
   validate agreement with `dimension-keys`. Defaults are empty collections.
   [Source: `DimensionalConfig` constructor, `DefinedDimensions` fields and
-  setters; fixture: `legacy/src/test/resources/simple-dimensional-config.conf`.]
+  setters; fixture: `rust/tests/fixtures/simple-dimensional-config.conf`.]
 * If `hasPath("dimensions")` is false, selection returns the original `Config`
   unchanged, including its resolution state; `set` has no effect. A null path
   is not considered present by Typesafe Config. [Source: `DimensionalConfig`
   constructor; `DimensionalConfigSelector.getConfig`; test and fixture:
-  `legacy/src/test/java/com/github/scw1109/config/NoDimensionConfigTest.java`,
-  `legacy/src/test/resources/no-dimension-config.conf`.]
+  historical `NoDimensionConfigTest`,
+  `rust/tests/fixtures/no-dimension-config.conf`.]
 * Otherwise, scan `originalConfig.entrySet()` (flattened non-object leaves)
   for path strings **containing** `dimension:`; distinct full leaf paths are
   parsed, sorted, and later removed from base through the closing quote after
@@ -30,7 +30,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   occurrences outside the intended quoted segment and nested dimension blocks
   are not validated and may behave unexpectedly. [Source: `DimensionalConfig`
   constructor, `collectDimensionItems`, `buildConfigWithoutDimension`;
-  `legacy/src/test/resources/servant/application.conf`.]
+  `rust/tests/fixtures/servant/application.conf`.]
 * Intended path segment syntax is quoted `"dimension:key=value;key2=value2"`,
   with literal semicolons and equals signs and no trimming or escaping by the
   dimension parser. It takes text between the first `dimension:` and next
@@ -38,7 +38,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   0 and 1; duplicate keys overwrite earlier pairs. Order of pairs does not
   matter to index calculation but the original text is retained as the pattern.
   [Source: `DimensionalConfig.parseDimension`; fixture:
-  `legacy/src/test/resources/simple-dimensional-config.conf`.]
+  `rust/tests/fixtures/simple-dimensional-config.conf`.]
 
 ## Index, matching, and precedence
 
@@ -55,7 +55,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   not match a concrete pattern. [Source: `DimensionItem.match`,
   `DimensionalConfigSelector` constructor; test:
   `SimpleDimensionalConfigTest.testConfig_default` and
-  `testConfig_production_west` in `legacy/src/test/java/com/github/scw1109/config/`.]
+  `testConfig_production_west` in the historical Java tests.]
 * For `n` declared keys, constrained position `i` (zero-based) contributes
   `(n-i)*n+(i+1)` to rank. Sort ascending; later applied entries win. For three
   keys weights are 10, 8, 6: earlier keys win among single dimensions, but
@@ -93,7 +93,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   It also has a reference in a dimension block, but does not test selecting
   that block. [Source: selector `getConfig`; unmerged
   `ParameterResolveDimensionalConfigTest` and
-  `parameter-resolve{,-missing}.conf`; `legacy/pom.xml` Typesafe version.]
+  `parameter-resolve{,-missing}.conf`; historical Typesafe version.]
 * Includes are processed by the caller's Typesafe Config loader, not by this
   library. The tests use `ConfigFactory.load` classpath resources:
   `project1/project1.conf` includes dimensions, app1 and app2; app1 includes
@@ -104,7 +104,7 @@ references to it below are explicitly marked **unmerged**, not master behavior.
   reference/application/system fallbacks, missing/required includes and other
   HOCON behavior belong to Typesafe, not custom Java include code. [Tests:
   `FileIncludeDimensionalConfigTest`, `RealCaseDimensionalConfigTest`;
-  all `legacy/src/test/resources/project1/*.conf` and `servant/*.conf`.]
+  all `rust/tests/fixtures/project1/*.conf` and `servant/*.conf`.]
 
 ## Error and edge behavior
 

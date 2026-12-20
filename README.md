@@ -91,6 +91,6 @@ go run ./examples/selection
 - [Format matrix](docs/FORMATS.md) and [scenario cookbook](docs/COOKBOOK.md)
 - [Contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md) and [semver policy](docs/SEMVER.md)
 - [Publish readiness and blockers](docs/PUBLISH-READINESS.md)
-- [Legacy Java implementation](legacy/README.md)
+- [Java adapter and migration guide](java/README.md)
 
 Licensed under [Apache 2.0](LICENSE-2.0.txt). No publication is authorized.
