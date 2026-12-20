@@ -1,0 +1,72 @@
+name: Release dry run
+on:
+  push:
+    branches:
+      - 'agent/issue-28'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/release-notes.py'
+      - 'CHANGELOG.md'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust/**'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build only, do not create a draft release
+        type: boolean
+        default: true
+      tag:
+        description: Existing tag for a draft release (required outside dry run)
+        type: string
+      changelog_section:
+        description: Exact CHANGELOG.md heading
+        type: string
+        default: Unreleased
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release artifacts
+        run: cargo build --locked --release -p dimensional-config
+      - name: Prepare source and changelog
+        env:
+          SECTION: ${{ inputs.changelog_section || 'Unreleased' }}
+        run: |
+          mkdir -p release-artifacts
+          python3 scripts/release-notes.py "$SECTION" > release-artifacts/NOTES.md
+          git archive --format=tar.gz --prefix=dimensional-config/ HEAD > release-artifacts/source.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run
+          path: release-artifacts/
+          if-no-files-found: error
+  draft:
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dry-run
+          path: release-artifacts
+      - name: Create draft from existing tag at dispatched commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          test -n "$TAG"
+          git init -q
+          git remote add origin "https://github.com/${GH_REPO}.git"
+          git fetch --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          test "$(git rev-list -n 1 "refs/tags/${TAG}")" = "$SHA"
+          gh release create "$TAG" release-artifacts/source.tar.gz --verify-tag --draft --title "$TAG" --notes-file release-artifacts/NOTES.md
