@@ -5,12 +5,13 @@ use dimensional_config::core::{FormatAdapter, Value, YamlAdapter};
 #[test]
 fn scalar_forms_and_string_keys() {
     let config = YamlAdapter
-        .parse("decimal: 12\nhex: 0x10\noctal: 0o17\nfloat: 1.5\nquoted: '12'\ntruth: true\nnothing: null\n")
+        .parse("decimal: 12\nhex: 0x10\noctal: 0o17\nbinary: 0b101\nfloat: 1.5\nquoted: '12'\ntruth: true\nnothing: null\n")
         .unwrap();
     for (key, expected) in [
         ("decimal", "12"),
         ("hex", "16"),
         ("octal", "15"),
+        ("binary", "5"),
         ("float", "1.5"),
     ] {
         assert_eq!(config.get(&[key]), Some(&Value::Number(expected.into())));
@@ -87,4 +88,91 @@ fn yaml_recognized_tags() {
         "{error}"
     );
     assert!(error.contains("tagged scalar"), "{error}");
+}
+
+// These spellings were strings in serde_yaml. Lowercase radix prefixes remain
+// numeric, as checked by scalar_forms_and_string_keys.
+#[test]
+fn uppercase_radix_prefixes_remain_strings() {
+    for spelling in ["0X10", "0XFF", "0O17", "0B101", "-0X10"] {
+        let config = YamlAdapter.parse(&format!("v: {spelling}")).unwrap();
+        assert_eq!(
+            config.get(&["v"]),
+            Some(&Value::String(spelling.into())),
+            "{spelling}"
+        );
+    }
+}
+
+// The previous adapter returned overflowed implicit floats as strings and
+// rejected explicitly tagged overflows; the replacement produces infinities.
+#[test]
+fn overflowing_float_behavior_change() {
+    for (input, expected) in [
+        ("1e999", "inf"),
+        ("1e309", "inf"),
+        ("-1e999", "-inf"),
+        ("1.7976931348623159e308", "inf"),
+        ("!!float 1e999", "inf"),
+        ("!!float '1e999'", "inf"),
+    ] {
+        let config = YamlAdapter.parse(&format!("v: {input}")).unwrap();
+        assert_eq!(
+            config.get(&["v"]),
+            Some(&Value::Number(expected.into())),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn explicit_tag_behavior_changes() {
+    // Previously these standard tags were ignored, even on mismatched kinds.
+    for input in [
+        "!!set",
+        "!!set {a, b}",
+        "!!omap [{a: 1}]",
+        "!!pairs [{a: 1}]",
+        "!!value x",
+        "!!merge x",
+        "!!map []",
+        "!!seq {}",
+    ] {
+        let error = YamlAdapter
+            .parse(&format!("v: {input}"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("unsupported tag"), "{input}: {error}");
+    }
+    // The old adapter rejected the non-specific tag and empty !!null values.
+    let config = YamlAdapter
+        .parse("scalar: ! value\nsequence: ! [1]\nmapping: ! {a: 1}\nempty: !!null ''\nomitted: !!null\n")
+        .unwrap();
+    assert_eq!(
+        config.get(&["scalar"]),
+        Some(&Value::String("value".into()))
+    );
+    assert_eq!(
+        config.get(&["sequence"]),
+        Some(&Value::Array(vec![Value::Number("1".into())]))
+    );
+    assert_eq!(
+        config.get(&["mapping", "a"]),
+        Some(&Value::Number("1".into()))
+    );
+    assert_eq!(config.get(&["empty"]), Some(&Value::Null));
+    assert_eq!(config.get(&["omitted"]), Some(&Value::Null));
+}
+
+#[test]
+fn alias_as_implicit_mapping_key_behavior_change() {
+    // The old parser accepted this alias as a mapping key.
+    let error = YamlAdapter
+        .parse("k: &k foo\n*k: 1\n")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("YAML") && error.contains("line 2"),
+        "{error}"
+    );
 }

@@ -102,6 +102,7 @@ impl FormatAdapter for YamlAdapter {
         options.merge_keys = serde_saphyr::MergeKeyPolicy::AsOrdinary;
         options.leading_zero_numbers_as_strings = true;
         options.allow_numeric_underscores = false;
+        options.lowercase_radix_prefixes_only = true;
         options.strict_booleans = true;
         options.non_finite_float_policy = serde_saphyr::NonFiniteFloatPolicy::PassThrough;
         options.ignore_binary_tag_for_string = true;
