@@ -5,6 +5,7 @@ on:
     paths:
       - 'rust/**'
       - 'python/**'
+      - 'go/**'
       - 'fuzz/**'
       - 'docs/quality-q17.md'
       - 'docs/coverage.md'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'rust/**'
       - 'python/**'
+      - 'go/**'
       - 'fuzz/**'
       - 'docs/quality-q17.md'
       - 'docs/coverage.md'
@@ -80,6 +82,29 @@ jobs:
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
       - run: .venv/bin/python -m pytest -q python/tests
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm run build
+        working-directory: rust/node
+      - run: npm test
+        working-directory: rust/node
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked --release --manifest-path rust/ffi/Cargo.toml
+      - run: go test ./...
+        working-directory: go
   audit:
     runs-on: ubuntu-latest
     steps:

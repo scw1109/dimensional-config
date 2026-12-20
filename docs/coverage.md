@@ -19,7 +19,7 @@ cargo llvm-cov report --manifest-path rust/Cargo.toml --summary-only
 cargo llvm-cov report --manifest-path rust/Cargo.toml --html --output-dir coverage
 ```
 
-On Linux, the local run for this change measured 91.53% lines and 87.76%
+On Linux, the local run for this change measured 91.71% lines and 88.11%
 regions. This is not a claim about CI on any other revision.
 
 ## Deliberately uncovered code
