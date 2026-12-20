@@ -20,8 +20,8 @@ flowchart LR
 `src/core/deferred/` contain format and deferred adapters; they are modules,
 not separate crates. The C ABI is `rust/ffi/`, Python is `python/`, Node is
 `rust/node/`, JNI is `java/jni/`, and Go is `go/`. Python, Node, and JNI call
-Rust directly; Go calls the C ABI. Java's deprecated prior implementation is
-retained in `legacy/`. WASM is not implemented.
+Rust directly; Go calls the C ABI. The prior Java implementation has been
+removed; see the [migration guide](../java/README.md). WASM is not implemented.
 
 The root Cargo workspace groups Rust packages under one lockfile and target
 directory. `cargo test` defaults to the core; use `-p` for a binding.
