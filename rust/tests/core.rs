@@ -85,7 +85,7 @@ fn object_replacement_does_not_change_order() {
 #[test]
 fn adapter_file_includes() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../legacy/src/test/resources/project1/project1.conf");
+        .join("tests/fixtures/project1/project1.conf");
     let config = HoconAdapter.parse_file(&path).unwrap();
     assert!(!config.get_bool(&["app1", "enable"]).unwrap());
     assert!(!config.get_bool(&["app2", "enable"]).unwrap());
@@ -96,7 +96,7 @@ fn adapter_file_includes() {
 fn core_selector_java_fixture_precedence_and_fallback() {
     use dimensional_config::core::DimensionalConfig;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../legacy/src/test/resources/simple-dimensional-config.conf");
+        .join("tests/fixtures/simple-dimensional-config.conf");
     let config = DimensionalConfig::from_config(HoconAdapter.parse_file(&path).unwrap()).unwrap();
     let selected = config
         .selector()

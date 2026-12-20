@@ -2,17 +2,12 @@
 
 ## Runtime differential evidence
 
-Java: OpenJDK 8, Typesafe Config 1.3.1 and the legacy Java sources.
-From the repository root, with the jar downloaded from Maven Central:
+These historical observations used OpenJDK 8, Typesafe Config 1.3.1 and the
+old Java sources and probe, available in the [pre-removal revision](https://github.com/scw1109/dimensional-config/tree/a66025d).
+They are not a runnable comparison on the current tree. Run the current Rust
+regressions with `cargo test --manifest-path rust/Cargo.toml --test load`.
 
-```sh
-mkdir -p /tmp/opencode/quest8-classes
-javac -cp /tmp/opencode/m2/com/typesafe/config/1.3.1/config-1.3.1.jar -d /tmp/opencode/quest8-classes legacy/src/main/java/com/github/scw1109/config/*.java rust/probes/LoadProbe.java
-java -cp /tmp/opencode/quest8-classes:/tmp/opencode/m2/com/typesafe/config/1.3.1/config-1.3.1.jar com.github.scw1109.config.LoadProbe legacy/src/test/resources/project1/project1.conf
-cargo test --manifest-path rust/Cargo.toml --test load -- --nocapture
-```
-
-Observed on this worktree:
+Observed at the time:
 
 * `quoted-dot`: Java discovers `"literal.parent"."dimension:env=dev"."leaf.with.dot"` and leaves `{"literal.parent":{"keep":42}}`; Rust's `quoted_nested_segments_and_empty_objects` checks the same path and base.
 * `null-only`: Java's entrySet contains no dimension leaf and leaves the null-only block; Rust's `null_leaves_are_not_discovered` checks this and the mixed-null case.

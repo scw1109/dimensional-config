@@ -39,14 +39,10 @@ remain fatal. No fully clean audit is claimed.
 ## Benchmark method
 
 `cargo bench --manifest-path rust/Cargo.toml --bench load_select` runs 1,000
-iterations against `legacy/src/test/resources/simple-dimensional-config.conf`.
-The Java comparator is the legacy implementation using Typesafe Config 1.3.1:
-
-```sh
-mvn -f legacy/pom.xml -DskipTests package
-javac -cp "legacy/target/classes:$HOME/.m2/repository/com/typesafe/config/1.3.1/config-1.3.1.jar" -d /tmp/opencode rust/benches/LegacyBaseline.java
-java -cp "/tmp/opencode:legacy/target/classes:$HOME/.m2/repository/com/typesafe/config/1.3.1/config-1.3.1.jar" LegacyBaseline
-```
+iterations against `rust/tests/fixtures/simple-dimensional-config.conf`. The
+Java comparator was removed with the old implementation; its results below are
+historical, from the [pre-removal revision](https://github.com/scw1109/dimensional-config/tree/a66025d)
+using Typesafe Config 1.3.1, not a current runnable benchmark.
 
 On Linux x86-64, AMD EPYC 9355P (2 CPUs available), Rust 1.100.1 and
 OpenJDK 8u514, the Rust run reported load 842,808 ns/op and select

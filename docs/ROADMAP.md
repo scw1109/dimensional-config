@@ -18,6 +18,7 @@ this architecture and decision set; all layers below refer to
 | Q15 #20 | Q11 | Go binding; 0003 | cgo, tests, example and build guide. |
 | Q16 #21 | Q12–Q15 | Workspace and release readiness; 0004, 0005 | Rust-first restructure, docs, changelog, fresh-clone quickstart, links and publish-readiness report; no publish. |
 | Q17 #22 | Q16 | All layers and conformance | Fuzz duration, properties, benchmarks, Linux/macOS/Windows CI, coverage and audited dependencies or waivers. |
+| Q18 #23 | Q17 | Rust core and adapters; 0005 | Remove the old Java implementation; retain JNI and provide migration guidance. |
 
 ## Risks and decisions
 
@@ -28,7 +29,7 @@ this architecture and decision set; all layers below refer to
 | Cross-format type, ordering and syntax differences cause silent divergence. | Q9 defines common subset and tests format-specific behavior and errors. |
 | Unknown selectors act unset; equal-rank order is not guaranteed. | Q10 documents and tests contract, escalating any proposed behavior change. |
 | Native ownership, panic handling, packaging and OS loading introduce safety and distribution failures. | Q11 safety contract and C smoke; each binding tests lifetimes and errors; Q17 platform CI. |
-| Java migration can disrupt existing consumers. | Q14 guide and legacy retention; owner controls removal, Q16 verifies quickstarts. |
+| Java migration can disrupt existing consumers. | Q14 migration guide; Q18 removes the old implementation, so migration is a breaking change. |
 
 Open questions for owner and Tifa:
 
@@ -37,8 +38,8 @@ Open questions for owner and Tifa:
 2. Which registries, package names, supported platforms and release timing are
    desired? Publishing to crates.io, PyPI, npm, Maven or other targets requires
    an explicit owner decision; readiness is not permission to publish.
-3. What compatibility policy and deprecation window should govern the Rust API
-   break and Java legacy removal? Who owns the HOCON parser endgame?
+3. What compatibility policy should govern Rust API breaks? Who owns the
+   HOCON parser endgame?
 4. Should unknown selectors or equal-rank precedence ever change from the
    existing baseline, and what migration would be acceptable?
 
