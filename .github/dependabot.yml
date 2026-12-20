@@ -4,19 +4,35 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions-updates:
+        patterns:
+          - "*"
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
-  - package-ecosystem: maven
-    directory: /
-    schedule:
-      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-updates:
+        patterns:
+          - "*"
   - package-ecosystem: gomod
     directory: /go
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      go-updates:
+        patterns:
+          - "*"
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      fuzz-cargo-updates:
+        patterns:
+          - "*"
