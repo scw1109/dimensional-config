@@ -1,7 +1,7 @@
 use dimensional_config::core::{self, deferred::DeferredConfig, FormatAdapter};
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jstring};
-use jni::JNIEnv;
+use jni::{jni_str, strings::JNIString, Env, EnvUnowned};
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -13,31 +13,38 @@ enum Handle {
     Selected(core::Config),
 }
 
-fn text(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Result<String, String> {
-    env.get_string(value)
+fn text(env: &mut Env<'_>, value: &JString<'_>) -> Result<String, String> {
+    value
+        .mutf8_chars(env)
         .map(Into::into)
         .map_err(|e| e.to_string())
 }
 
 fn boundary<T: Default>(
-    env: &mut JNIEnv<'_>,
-    f: impl FnOnce(&mut JNIEnv<'_>) -> Result<T, String>,
+    env: &mut EnvUnowned<'_>,
+    f: impl FnOnce(&mut Env<'_>) -> Result<T, String>,
 ) -> T {
-    match catch_unwind(AssertUnwindSafe(|| f(env))) {
-        Ok(Ok(value)) => value,
-        result => {
-            let message = match result {
-                Ok(Err(message)) => message,
-                Err(_) => "Rust panic caught at JNI boundary".into(),
-                _ => unreachable!(),
-            };
-            // Do not replace a pending JNI exception (for example, allocation failure).
-            if !env.exception_check().unwrap_or(true) {
-                let _ = env.throw_new("com/github/scw1109/config/ConfigException", message);
+    env.with_env(|env| -> jni::errors::Result<T> {
+        Ok(match catch_unwind(AssertUnwindSafe(|| f(env))) {
+            Ok(Ok(value)) => value,
+            result => {
+                let message = match result {
+                    Ok(Err(message)) => message,
+                    Err(_) => "Rust panic caught at JNI boundary".into(),
+                    _ => unreachable!(),
+                };
+                // Do not replace a pending JNI exception (for example, allocation failure).
+                if !env.exception_check() {
+                    let _ = env.throw_new(
+                        jni_str!("com/github/scw1109/config/ConfigException"),
+                        JNIString::from(message),
+                    );
+                }
+                T::default()
             }
-            T::default()
-        }
-    }
+        })
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
 // These pointers are created only by this module. Java serializes every access
@@ -54,7 +61,7 @@ fn boxed(value: Handle) -> jlong {
 
 #[no_mangle]
 pub extern "system" fn Java_com_github_scw1109_config_Native_load(
-    mut env: JNIEnv<'_>,
+    mut env: EnvUnowned<'_>,
     _class: JClass<'_>,
     input: JString<'_>,
     format: jint,
@@ -63,7 +70,7 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_load(
     boundary(&mut env, |env| {
         let input = text(env, &input)?;
         if format == 0 {
-            let parsed = if file != 0 {
+            let parsed = if file {
                 DeferredConfig::parse_file(Path::new(&input))
             } else {
                 DeferredConfig::parse(&input)
@@ -79,7 +86,7 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_load(
             3 => Box::new(core::YamlAdapter),
             _ => return Err("unknown format".into()),
         };
-        let config = if file != 0 {
+        let config = if file {
             adapter.parse_file(Path::new(&input))
         } else {
             adapter.parse(&input)
@@ -93,7 +100,7 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_load(
 
 #[no_mangle]
 pub extern "system" fn Java_com_github_scw1109_config_Native_copy(
-    mut env: JNIEnv<'_>,
+    mut env: EnvUnowned<'_>,
     _class: JClass<'_>,
     value: jlong,
 ) -> jlong {
@@ -102,30 +109,24 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_copy(
 
 #[no_mangle]
 pub extern "system" fn Java_com_github_scw1109_config_Native_select(
-    mut env: JNIEnv<'_>,
+    mut env: EnvUnowned<'_>,
     _class: JClass<'_>,
     value: jlong,
-    keys: JObjectArray<'_>,
-    values: JObjectArray<'_>,
+    keys: JObjectArray<'_, JString<'_>>,
+    values: JObjectArray<'_, JString<'_>>,
 ) -> jlong {
     boundary(&mut env, |env| {
-        let count = env.get_array_length(&keys).map_err(|e| e.to_string())?;
-        if count != env.get_array_length(&values).map_err(|e| e.to_string())? {
+        let count = keys.len(env).map_err(|e| e.to_string())?;
+        if count != values.len(env).map_err(|e| e.to_string())? {
             return Err("mismatched selector arrays".into());
         }
         let mut selected = HashMap::new();
         for i in 0..count {
-            let key: JString = env
-                .get_object_array_element(&keys, i)
-                .map_err(|e| e.to_string())?
-                .into();
-            let value: JString = env
-                .get_object_array_element(&values, i)
-                .map_err(|e| e.to_string())?
-                .into();
+            let key: JString = keys.get_element(env, i).map_err(|e| e.to_string())?;
+            let value: JString = values.get_element(env, i).map_err(|e| e.to_string())?;
             selected.insert(text(env, &key)?, text(env, &value)?);
-            env.delete_local_ref(key).map_err(|e| e.to_string())?;
-            env.delete_local_ref(value).map_err(|e| e.to_string())?;
+            env.delete_local_ref(key);
+            env.delete_local_ref(value);
         }
         let config = match unsafe { handle(value)? } {
             Handle::Deferred(config) => config
@@ -147,7 +148,7 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_select(
 
 #[no_mangle]
 pub extern "system" fn Java_com_github_scw1109_config_Native_get(
-    mut env: JNIEnv<'_>,
+    mut env: EnvUnowned<'_>,
     _class: JClass<'_>,
     value: jlong,
     path: JString<'_>,
@@ -186,7 +187,7 @@ pub extern "system" fn Java_com_github_scw1109_config_Native_get(
 
 #[no_mangle]
 pub extern "system" fn Java_com_github_scw1109_config_Native_free(
-    mut env: JNIEnv<'_>,
+    mut env: EnvUnowned<'_>,
     _class: JClass<'_>,
     value: jlong,
 ) {
