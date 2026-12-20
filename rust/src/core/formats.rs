@@ -95,19 +95,10 @@ pub struct YamlAdapter;
 #[cfg(feature = "yaml")]
 impl FormatAdapter for YamlAdapter {
     fn parse(&self, input: &str) -> Result<Config, Error> {
-        use serde::Deserialize;
-        let mut documents = serde_yaml::Deserializer::from_str(input);
-        let first = documents
-            .next()
-            .ok_or_else(|| Error("YAML at line 1 column 1: empty document".into()))?;
-        let value = yaml::Node::deserialize(first).map_err(yaml_error)?;
-        if let Some(second) = documents.next() {
-            let error = match yaml::RejectDocument::deserialize(second) {
-                Err(error) => error,
-                Ok(_) => unreachable!("RejectDocument always fails"),
-            };
-            return Err(yaml_error(error));
-        }
+        let mut options = serde_saphyr::Options::default();
+        options.reject_unsupported_tags = true;
+        let value: yaml::Node =
+            serde_saphyr::from_str_with_options(input, options).map_err(yaml_error)?;
         root(value.0, "YAML")
     }
 
@@ -117,7 +108,7 @@ impl FormatAdapter for YamlAdapter {
 }
 
 #[cfg(feature = "yaml")]
-fn yaml_error(e: serde_yaml::Error) -> Error {
+fn yaml_error(e: serde_saphyr::Error) -> Error {
     if let Some(location) = e.location() {
         Error(format!(
             "YAML at line {} column {}: {e}",
@@ -136,23 +127,10 @@ mod yaml {
     use std::fmt;
 
     pub(super) struct Node(pub Value);
-    pub(super) struct RejectDocument;
     struct Key(String);
     struct KeyVisitor;
     struct NodeVisitor;
 
-    impl<'de> Deserialize<'de> for RejectDocument {
-        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-            struct RejectVisitor;
-            impl Visitor<'_> for RejectVisitor {
-                type Value = RejectDocument;
-                fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                    f.write_str("only one YAML document")
-                }
-            }
-            d.deserialize_any(RejectVisitor)
-        }
-    }
     impl<'de> Deserialize<'de> for Key {
         fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
             d.deserialize_any(KeyVisitor)
