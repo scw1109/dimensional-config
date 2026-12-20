@@ -38,3 +38,53 @@ fn rejects_ambiguous_or_unsupported_documents_with_diagnostics() {
         assert!(error.to_lowercase().contains(detail), "{input:?}: {error}");
     }
 }
+
+#[test]
+fn yaml_legacy_scalar_and_merge_semantics() {
+    let config = YamlAdapter
+        .parse(
+            "defaults: &defaults {x: 1}\nmerged: {<<: *defaults, y: 2}\n\
+             yes: yes\non: on\nleading: 017\nleading2: 0123\nunderscored: 1_000\n\
+             inf: .inf\nnegative: -.inf\nnan: .nan\n",
+        )
+        .unwrap();
+    assert_eq!(
+        config.get(&["merged", "<<", "x"]),
+        Some(&Value::Number("1".into()))
+    );
+    assert_eq!(config.get(&["merged", "x"]), None);
+    for (key, value) in [
+        ("yes", "yes"),
+        ("on", "on"),
+        ("leading", "017"),
+        ("leading2", "0123"),
+        ("underscored", "1_000"),
+    ] {
+        assert_eq!(config.get(&[key]), Some(&Value::String(value.into())));
+    }
+    for (key, value) in [("inf", "inf"), ("negative", "-inf"), ("nan", "NaN")] {
+        assert_eq!(config.get(&[key]), Some(&Value::Number(value.into())));
+    }
+}
+
+#[test]
+fn yaml_recognized_tags() {
+    let config = YamlAdapter
+        .parse("string: !!str 123\ninteger: !!int '123'\nbinary: !!binary SGVsbG8=\n")
+        .unwrap();
+    assert_eq!(config.get(&["string"]), Some(&Value::String("123".into())));
+    assert_eq!(config.get(&["integer"]), Some(&Value::Number("123".into())));
+    assert_eq!(
+        config.get(&["binary"]),
+        Some(&Value::String("SGVsbG8=".into()))
+    );
+    let error = YamlAdapter
+        .parse("x: !!timestamp 2024-01-02\n")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("YAML") && error.contains("line") && error.contains("column"),
+        "{error}"
+    );
+    assert!(error.contains("tagged scalar"), "{error}");
+}

@@ -97,6 +97,14 @@ impl FormatAdapter for YamlAdapter {
     fn parse(&self, input: &str) -> Result<Config, Error> {
         let mut options = serde_saphyr::Options::default();
         options.reject_unsupported_tags = true;
+        // Match the prior adapter's handling of implicit scalars, merge keys,
+        // and binary-tagged strings rather than the parser's YAML 1.1 defaults.
+        options.merge_keys = serde_saphyr::MergeKeyPolicy::AsOrdinary;
+        options.leading_zero_numbers_as_strings = true;
+        options.allow_numeric_underscores = false;
+        options.strict_booleans = true;
+        options.non_finite_float_policy = serde_saphyr::NonFiniteFloatPolicy::PassThrough;
+        options.ignore_binary_tag_for_string = true;
         let value: yaml::Node =
             serde_saphyr::from_str_with_options(input, options).map_err(yaml_error)?;
         root(value.0, "YAML")

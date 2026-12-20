@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- The YAML adapter uses serde-saphyr rather than serde_yaml. Diagnostics and
-  exact source positions may differ; unsupported custom tags remain rejected,
-  while recognized YAML tags follow the new parser's semantics. Parser resource
-  limits and scalar edge cases may also differ.
+- The YAML adapter uses serde-saphyr rather than serde_yaml and requires Rust
+  1.89 when the `yaml` feature is enabled. Explicit `!!timestamp` values,
+  previously returned as strings, now produce an error; quote the value without
+  the tag to retain a string. Diagnostics and exact source positions may differ;
+  unsupported custom tags remain rejected, and parser resource limits and other
+  scalar edge cases may also differ.
 - **Breaking:** Removed the old Java implementation and its API. Migrate to
   the Rust-backed JNI adapter using the [Java migration guide](java/README.md).
 - Group Rust core, FFI and Rust language bindings into a root workspace with
