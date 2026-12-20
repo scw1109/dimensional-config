@@ -135,7 +135,10 @@ This is unpublished software; no crates.io or docs.rs release badge is claimed.
 Coverage is not presented as a badge until a reliable published artifact exists.
 See the [roadmap](docs/ROADMAP.md), [publish readiness and blockers](docs/PUBLISH-READINESS.md),
 [changelog](CHANGELOG.md), and [version policy](docs/SEMVER.md). Contributions
-are welcome: see [contributing](CONTRIBUTING.md). For security reporting, see
-the repository's [security page](https://github.com/scw1109/dimensional-config/security);
-there is currently no checked-in security policy. Licensed under
+are welcome: see [contributing](CONTRIBUTING.md) and our
+[code of conduct](CODE_OF_CONDUCT.md). Read the [security policy](SECURITY.md)
+for private reporting. Use the [bug and feature templates](.github/ISSUE_TEMPLATE)
+and [pull request template](.github/PULL_REQUEST_TEMPLATE.md) when contributing.
+Dependency updates are configured in [Dependabot](.github/dependabot.yml).
+Licensed under
 [Apache 2.0](LICENSE-2.0.txt). No publication is authorized.
