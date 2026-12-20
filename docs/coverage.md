@@ -1,0 +1,33 @@
+# Rust coverage
+
+The Rust workflow measures the `dimensional-config` crate with all optional
+formats enabled, and fails below 85% line coverage. The gate is a floor, not
+the Q17 baseline of 89.26% lines and 85.42% regions; contributors should
+also compare both figures when changing coverage. Vendored dependencies and
+the language adapters are not included in this crate-level measurement.
+
+For each run, download the `rust-coverage` artifact from the
+[Rust workflow runs](https://github.com/scw1109/dimensional-config/actions/workflows/rust.yml).
+It contains `lcov.info` and an HTML report at `coverage/html/index.html`.
+Artifacts are associated with individual runs and expire under GitHub's
+retention policy; a run must succeed before its artifact can substantiate a
+particular revision. To reproduce locally from the repository root:
+
+```sh
+cargo llvm-cov --locked --manifest-path rust/Cargo.toml --all-features --fail-under-lines 85 --lcov --output-path lcov.info
+cargo llvm-cov report --manifest-path rust/Cargo.toml --summary-only
+cargo llvm-cov report --manifest-path rust/Cargo.toml --html --output-dir coverage
+```
+
+On Linux, the local run for this change measured 91.53% lines and 87.76%
+regions. This is not a claim about CI on any other revision.
+
+## Deliberately uncovered code
+
+`core/formats.rs` contains an `unreachable!` arm after a deserializer that
+always rejects a second YAML document: covering the arm would require breaking
+that deserializer's contract. Some serde visitor methods are selected by the
+upstream deserializer according to input representation; forcing a particular
+unselected dispatch is not useful as an end-to-end format test. Remaining
+uncovered lines are not automatically classified as deliberate: consult the
+per-line report and add tests as feasible.
