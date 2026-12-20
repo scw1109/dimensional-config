@@ -1,0 +1,12 @@
+[
+  {"id":"hocon-combined","format":"hocon","fixture":"conformance.conf","selector":{"env":"prod","region":"eu"},"expected":{"app":{"name":"combined","port":9000,"enabled":true,"tags":["one","two"],"nested":{"keep":"retained","chosen":"prod"}}}},
+  {"id":"json-combined","format":"json","fixture":"conformance.json","selector":{"env":"prod","region":"eu"},"expected":{"app":{"name":"combined","port":9000,"enabled":true,"tags":["one","two"],"nested":{"keep":"retained","chosen":"prod"}}}},
+  {"id":"toml-combined","format":"toml","fixture":"conformance.toml","selector":{"env":"prod","region":"eu"},"expected":{"app":{"name":"combined","port":9000,"enabled":true,"tags":["one","two"],"nested":{"keep":"retained","chosen":"prod"}}}},
+  {"id":"yaml-combined","format":"yaml","fixture":"conformance.yaml","selector":{"env":"prod","region":"eu"},"expected":{"app":{"name":"combined","port":9000,"enabled":true,"tags":["one","two"],"nested":{"keep":"retained","chosen":"prod"}}}},
+  {"id":"unknown-value","format":"hocon","fixture":"conformance.conf","selector":{"env":"unknown","region":"us","unknown":"x"},"expected":{"app":{"name":"base","port":8000,"enabled":true,"tags":["one","two"],"nested":{"keep":"retained"}}}},
+  {"id":"rank-tie","format":"hocon","fixture":"tie.conf","selector":{"a":"x","b":"x","e":"x","f":"x"},"expected_any":[{"winner":"af","only_af":true,"only_be":true},{"winner":"be","only_af":true,"only_be":true}]},
+  {"id":"include","format":"hocon","fixture":"include.conf","selector":{},"expected":{"base":"hello","result":"hello"}},
+  {"id":"typed-getters","format":"hocon","fixture":"types.conf","selector":{},"expected":{"text":"hello","count":42,"ratio":1.5,"enabled":true,"nested":{"value":"world"}},"getter_error":{"path":"absent","contains":"absent"}},
+  {"id":"missing-substitution","format":"hocon","fixture":"missing.conf","selector":{},"error_contains":["q25_missing_reference"]},
+  {"id":"cyclic-substitution","format":"hocon","fixture":"cycle.conf","selector":{},"error_contains":["circular","cyclic"]}
+]

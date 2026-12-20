@@ -113,7 +113,7 @@ jobs:
       - run: .venv/bin/maturin develop --locked --manifest-path python/Cargo.toml
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
-      - run: .venv/bin/python -m pytest -q python/tests
+      - run: .venv/bin/python -m pytest -q -rs python/tests
   node:
     runs-on: ubuntu-latest
     steps:
@@ -135,7 +135,7 @@ jobs:
           go-version-file: go/go.mod
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --locked --release --manifest-path rust/ffi/Cargo.toml
-      - run: go test ./...
+      - run: go test -v ./...
         working-directory: go
   audit:
     runs-on: ubuntu-latest
