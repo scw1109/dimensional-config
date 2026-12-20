@@ -77,9 +77,9 @@ impl FormatAdapter for TomlAdapter {
             }
         }
         let value = input
-            .parse::<toml::Value>()
+            .parse::<toml::Table>()
             .map_err(|e| Error(format!("TOML: {e}")))?;
-        root(convert(value), "TOML")
+        root(convert(toml::Value::Table(value)), "TOML")
     }
 
     fn parse_file(&self, path: &Path) -> Result<Config, Error> {
