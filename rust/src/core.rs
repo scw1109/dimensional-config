@@ -503,11 +503,11 @@ pub struct HoconAdapter;
 #[cfg(feature = "hocon")]
 impl FormatAdapter for HoconAdapter {
     fn parse(&self, input: &str) -> Result<Config, Error> {
-        convert_config(hocon::parse(input).map_err(|e| Error(format!("HOCON: {e}")))?)
+        convert_config(crate::hocon::parse(input).map_err(|e| Error(format!("HOCON: {e}")))?)
     }
 
     fn parse_file(&self, path: &Path) -> Result<Config, Error> {
-        hocon::parse_file(path)
+        crate::hocon::parse_file(path)
             .map_err(|e| Error(e.to_string()))
             .and_then(convert_config)
             .map_err(|e| Error(format!("HOCON file {}: {e}", path.display())))
@@ -515,7 +515,7 @@ impl FormatAdapter for HoconAdapter {
 }
 
 #[cfg(feature = "hocon")]
-fn convert_config(config: hocon::Config) -> Result<Config, Error> {
+fn convert_config(config: crate::hocon::Config) -> Result<Config, Error> {
     let mut root = Object::new();
     for key in config.keys() {
         let path = format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""));
@@ -536,8 +536,8 @@ pub use formats::TomlAdapter;
 #[cfg(feature = "yaml")]
 pub use formats::YamlAdapter;
 
-pub(super) fn convert_value(value: &hocon::HoconValue) -> Result<Value, Error> {
-    use hocon::{HoconValue, ScalarType};
+pub(super) fn convert_value(value: &crate::hocon::HoconValue) -> Result<Value, Error> {
+    use crate::hocon::{HoconValue, ScalarType};
     Ok(match value {
         HoconValue::Object(map) => {
             let mut object = Object::new();
@@ -559,7 +559,6 @@ pub(super) fn convert_value(value: &hocon::HoconValue) -> Result<Value, Error> {
                     .parse()
                     .map_err(|_| Error("invalid boolean".into()))?,
             ),
-            _ => return Err(Error("unsupported scalar type".into())),
         },
         _ => return Err(Error("unresolved or unsupported value".into())),
     })

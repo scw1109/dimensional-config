@@ -47,8 +47,8 @@ so it does not solve this requirement. A separate original-source adapter would
 need to reproduce full include/merge and substitution semantics and is not a
 safe small adapter.
 
-Implemented the extension as a local Apache-2.0 licensed fork under
-`vendor/hocon-parser`, based on the crates.io 1.14.4 source. Its public
+Implemented the extension in the Apache-2.0 licensed parser now under
+`rust/src/hocon`, based on the crates.io 1.14.4 source. Its public
 `Config::without_segments` deletes literal segments directly from its own
 unresolved tree, including the removed key's prior/reset metadata, and
 `Config::copy_segments_to` copies an unresolved leaf and its own prior/reset

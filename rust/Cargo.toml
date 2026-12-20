@@ -12,15 +12,17 @@ categories = ["config"]
 all-features = true
 
 [dependencies]
-hocon-parser = { path = "../vendor/hocon-parser" }
 indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"], optional = true }
 toml = { version = "0.8", features = ["preserve_order"], optional = true }
 serde_yaml = { version = "0.9", optional = true }
-serde = { version = "1", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+yaml-rust2 = { version = "0.11", optional = true }
 
 [dev-dependencies]
 proptest = "1"
+baseline-hocon = { package = "hocon-parser", version = "=1.14.4" }
+tempfile = "3"
 
 [[bench]]
 name = "load_select"
@@ -32,3 +34,12 @@ hocon = []
 json = ["dep:serde_json"]
 toml = ["dep:toml"]
 yaml = ["dep:serde_yaml", "dep:serde"]
+adapters-properties = []
+adapters-env = []
+adapters-json5 = []
+adapters-jsonc = ["dep:serde_json"]
+adapters-toml = ["dep:toml"]
+adapters-yaml = ["dep:yaml-rust2"]
+adapters = ["adapters-properties", "adapters-env", "adapters-json5", "adapters-jsonc", "adapters-toml", "adapters-yaml"]
+include-package = []
+serde = ["dep:serde", "dep:serde_json"]

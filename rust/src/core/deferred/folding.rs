@@ -581,14 +581,14 @@ mod tests {
             }
             .resolve_core_with_env(&HashMap::new())
             .unwrap();
-            let merged = hocon::resolver::merge_unresolved(
+            let merged = crate::hocon::resolver::merge_unresolved(
                 super::super::to_vendor_tree(&higher.root).unwrap(),
                 super::super::to_vendor_tree(&lower.root).unwrap(),
             );
             let env = HashMap::new();
-            let vendor = hocon::resolver::resolve_tree(
+            let vendor = crate::hocon::resolver::resolve_tree(
                 merged,
-                &hocon::resolver::InternalResolveOptions::new(env),
+                &crate::hocon::resolver::InternalResolveOptions::new(env),
             )
             .unwrap();
             let expected = crate::core::convert_value(&vendor).unwrap();
@@ -615,13 +615,13 @@ mod tests {
         }
         .resolve_core_with_env(&HashMap::new())
         .unwrap();
-        let merged = hocon::resolver::merge_unresolved(
+        let merged = crate::hocon::resolver::merge_unresolved(
             super::super::to_vendor_tree(&higher.root).unwrap(),
             super::super::to_vendor_tree(&lower.root).unwrap(),
         );
-        let vendor = hocon::resolver::resolve_tree(
+        let vendor = crate::hocon::resolver::resolve_tree(
             merged,
-            &hocon::resolver::InternalResolveOptions::new(HashMap::new()),
+            &crate::hocon::resolver::InternalResolveOptions::new(HashMap::new()),
         )
         .unwrap();
         assert_eq!(

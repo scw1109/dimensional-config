@@ -8,93 +8,141 @@
 Coverage shows the latest successfully published default-branch measurement,
 not necessarily the current commit; it is unavailable until the first deployment.
 
-Select and merge configuration by environment, locale, tenant and other
-dimensions. The engine is Rust; HOCON is the default and JSON, TOML and YAML
-are optional formats. Bindings are unpublished and built from source.
+Configuration varying by environment × cluster × locale × tenant × canary ×
+bucket quickly becomes a file per combination or a tangle of conditionals.
+Dimensional Config declares dimensions once and merges matching ranked blocks
+onto a base configuration. Its Rust engine has bindings for several languages.
 
-```text
-HOCON / JSON / TOML / YAML -> Rust formats -> owned core -> Rust
-                                                   |-----> Python / Node / Java
-                                                   `-----> C ABI -> Go
+## See it work
+
+This HOCON configuration declares an `env` dimension, a default greeting and a
+production override. Selecting `env=prod` resolves `greeting` to `welcome`.
+
+```hocon
+dimensions {
+    dimension-keys = [env]
+    available-dimensions { env = [dev, prod] }
+}
+greeting = hello
+"dimension:env=prod" { greeting = welcome }
 ```
 
-## Quickstarts
+In Rust, passing that same text to the loader and selecting production looks
+like this (the complete example is tested as a Rust doctest):
 
-Clone this repository and run commands from its root. Builds need network
-access for dependencies and a Rust toolchain with Cargo.
+```rust
+use dimensional_config::DimensionalConfig;
 
-### Rust
+let config = DimensionalConfig::from_string(r#"
+    dimensions {
+        dimension-keys = [env]
+        available-dimensions { env = [dev, prod] }
+    }
+    greeting = hello
+    "dimension:env=prod" { greeting = welcome }
+"#)?;
+let selected = config.selector().set("env", "prod").get_config()?;
+assert_eq!(selected.get_string("greeting")?, "welcome");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The same configuration and selection in Node.js:
+
+```javascript
+const { DimensionalConfig } = require('./'); // from rust/node
+const config = DimensionalConfig.fromString(`
+dimensions {
+    dimension-keys = [env]
+    available-dimensions { env = [dev, prod] }
+}
+greeting = hello
+"dimension:env=prod" { greeting = welcome }
+`);
+const selector = config.selector();
+selector.set('env', 'prod');
+console.log(selector.getConfig().getString('greeting')); // welcome
+```
+
+Matching blocks compose over the base; higher ranks win on conflicting leaves.
+Equal-rank conflicts have no guaranteed winner. Unknown selector values act as
+unset, so validate them externally when fallback is undesirable. See the
+[selection contract](rust/README.md#selection-and-precedence-contract).
+
+## Get started
+
+The libraries are **not published**: clone the repository and build from
+source. Rust requires Cargo and a native build toolchain; the Node example also
+requires Node.js 18 or newer. Network access is needed for build dependencies.
 
 ```sh
 git clone https://github.com/scw1109/dimensional-config.git
 cd dimensional-config
-cargo test --locked
-cargo run --locked --example environment
-```
-
-The example selects production and prints the scenario result. See
-[Rust usage and API](rust/README.md), or run `cargo doc --locked --all-features --no-deps --open`.
-To use from a local checkout, set `dimensional-config = { path = "/path/to/dimensional-config/rust" }`
-in your Cargo manifest. This is not yet a published crate.
-
-### Python
-
-Requires Python 3.8+, `venv`, and a native build toolchain.
-
-```sh
-python3 -m venv python/.venv
-python/.venv/bin/pip install maturin pytest
-VIRTUAL_ENV="$PWD/python/.venv" python/.venv/bin/maturin develop --manifest-path python/Cargo.toml
-python/.venv/bin/pytest python/tests
-python/.venv/bin/python python/examples/selection.py
-```
-
-[Python API and build details](python/README.md).
-
-### Node.js
-
-Requires Node.js 18+ and a native linker.
-
-```sh
+cargo test --locked -p dimensional-config --doc
 cd rust/node
 npm run build
-npm test
-npm run example
 ```
 
-[Node API and build details](rust/node/README.md).
+The Rust doctest checks the example above. Run the Node snippet from `rust/node`
+after the build. To use Rust from another local project, add
+`dimensional-config = { path = "/path/to/dimensional-config/rust" }` to its
+Cargo manifest; replace the path with your checkout. See the complete
+[Rust](rust/README.md), [Node.js](rust/node/README.md),
+[Python](python/README.md), [Java adapter and migration guide](java/README.md)
+and [Go](go/README.md)
+quickstarts, and the [C ABI](rust/ffi/README.md).
 
-### Java
+## Where it helps
 
-Requires JDK 8+, Maven and a native linker for the JVM's platform.
+- **Multi-region SaaS — environment, cluster:** keep defaults shared while
+  selecting region-specific endpoints and production settings. One selector
+  composes both instead of copying every environment/region file.
+- **Tenant overrides — environment, tenant:** layer a customer's settings over
+  environment defaults. Unrelated base settings remain available.
+- **Canary rollout — environment, canary:** select an explicitly assigned
+  rollout cohort to enable a different setting. Cohort assignment is yours.
+- **Locale variants — locale, tenant:** compose language-specific text or
+  formatting settings with a tenant's configuration.
+- **Feature flags without a flag service — tenant, bucket:** choose static
+  feature settings for preassigned cohorts. This library does not assign
+  buckets, provide live flag management, or replace a flag service's controls.
 
-```sh
-cargo build --locked -p dimensional-config-jni
-mvn test
+## Alternatives
+
+| Approach | What it does not provide by itself |
+| --- | --- |
+| Plain environment variables | Structured, ranked multi-dimension overlays; applications must compose values themselves. |
+| Per-environment files | Composition across independent dimensions without duplicated combinations or extra merge logic. |
+| Typesafe Config alone | Dimension-aware matching and ranking; HOCON itself supplies configuration syntax and merging, not this selector. |
+| Flag services | General local configuration overlays are not necessarily their focus; services often add remote management and targeting that this project does not. |
+
+## Architecture and formats
+
+```mermaid
+flowchart LR
+    Formats[HOCON / JSON / TOML / YAML] --> Core[Rust parsing and selection core]
+    Core --> Rust[Rust API]
+    Core --> Direct[Python / Node / Java bindings]
+    Core --> C[C ABI] --> Go[Go binding]
 ```
 
-[Java API, native loading and migration](java/README.md).
+| Format | Availability | Notes |
+| --- | --- | --- |
+| HOCON | Default | Includes and substitutions; eager and deferred resolution differ. |
+| JSON, TOML, YAML | Optional Rust features | Resolved values; no HOCON includes or substitutions. |
 
-### Go
+Python currently exposes HOCON only. See the full [format matrix](docs/FORMATS.md),
+[architecture](docs/ARCHITECTURE.md), and [scenario cookbook](docs/COOKBOOK.md).
 
-Requires Go 1.21+, a C compiler and cgo; the checked-in linker setup supports
-Linux and macOS.
+## Project status
 
-```sh
-cargo build --locked --release -p dimensional-config-ffi
-cd go
-go test ./...
-go run ./examples/selection
-```
-
-[Go API and native loading](go/README.md); [C ABI](rust/ffi/README.md).
-
-## Documentation
-
-- [Architecture and workspace](docs/ARCHITECTURE.md)
-- [Format matrix](docs/FORMATS.md) and [scenario cookbook](docs/COOKBOOK.md)
-- [Contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md) and [semver policy](docs/SEMVER.md)
-- [Publish readiness and blockers](docs/PUBLISH-READINESS.md)
-- [Java adapter and migration guide](java/README.md)
-
-Licensed under [Apache 2.0](LICENSE-2.0.txt). No publication is authorized.
+This is unpublished software; no crates.io or docs.rs release badge is claimed.
+The coverage badge links to the published report when available.
+See the [roadmap](docs/ROADMAP.md), [publish readiness and blockers](docs/PUBLISH-READINESS.md),
+[changelog](CHANGELOG.md), and [version policy](docs/SEMVER.md). Contributions
+are welcome: see [contributing](CONTRIBUTING.md) and our
+[code of conduct](CODE_OF_CONDUCT.md). Read the [security policy](SECURITY.md)
+for private reporting. Use the [bug and feature templates](.github/ISSUE_TEMPLATE)
+and [pull request template](.github/PULL_REQUEST_TEMPLATE.md) when contributing.
+Dependency updates are configured in [Dependabot](.github/dependabot.yml).
+Licensed under
+[Apache 2.0](LICENSE-2.0.txt). No publication is authorized.
